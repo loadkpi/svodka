@@ -75,7 +75,7 @@ func TestDecodeSnapshotSetsIndex(t *testing.T) {
 	}
 	for i, c := range s.Chats {
 		if c.Index != i {
-			t.Errorf("chat %d: Index got %d want %d", i, c.Index, i)
+			t.Errorf("chat %d: Index got %d, want %d", i, c.Index, i)
 		}
 	}
 }

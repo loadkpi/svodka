@@ -62,12 +62,12 @@ func TestMarkTruncated(t *testing.T) {
 			got := markTruncated("digest", tt.lang, tt.truncated)
 			if tt.want == "" {
 				if got != "digest" {
-					t.Fatalf("got %q want the text unchanged", got)
+					t.Fatalf("got %q, want the text unchanged", got)
 				}
 				return
 			}
 			if !strings.HasPrefix(got, "digest\n\n"+tt.want) || !strings.Contains(got, "max_output_tokens") {
-				t.Fatalf("got %q want the text, a blank line and a note starting %q", got, tt.want)
+				t.Fatalf("got %q, want the text, a blank line and a note starting %q", got, tt.want)
 			}
 		})
 	}

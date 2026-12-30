@@ -43,7 +43,7 @@ func TestToResult(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if got.CacheReadTokens != 7 || got.CacheWriteTokens != 2 {
-			t.Errorf("got %+v want cache read=7 write=2", got)
+			t.Errorf("got %+v, want cache read=7 write=2", got)
 		}
 	})
 

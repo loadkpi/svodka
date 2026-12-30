@@ -74,6 +74,6 @@ func TestClaudeSummarizeUsage(t *testing.T) {
 	want := Result{Text: "hello", InputTokens: 10, OutputTokens: 5,
 		CacheReadTokens: 7, CacheWriteTokens: 2, Truncated: true}
 	if got != want {
-		t.Errorf("got %+v want %+v", got, want)
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

@@ -352,10 +352,10 @@ func TestBuildErrorKeepsUsage(t *testing.T) {
 
 			_, usage, err := Build(context.Background(), fp, indexedChats(), opts)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("err got %v want it to contain %q", err, tt.wantErr)
+				t.Fatalf("err got %v, want it to contain %q", err, tt.wantErr)
 			}
 			if !slices.Equal(usage.TruncatedChats, []int{2}) || usage.InputTokens != tt.wantToks {
-				t.Fatalf("usage got %+v want chat 2 truncated and in=%d", usage, tt.wantToks)
+				t.Fatalf("usage got %+v, want chat 2 truncated and in=%d", usage, tt.wantToks)
 			}
 		})
 	}
