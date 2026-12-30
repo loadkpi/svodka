@@ -81,13 +81,14 @@ go run ./api/cmd/doctor --config config.local.yml    # или другой фа�
 
 Не запускайте его локально, пока идёт прогон по расписанию: сессия Telegram,
 используемая из двух мест одновременно, аннулируется (`AUTH_KEY_DUPLICATED`). В Actions
-эти два workflow ждут друг друга.
+эти два workflow идут по очереди, но ждать может только один запуск: если запустить Doctor
+ещё раз, пока ждёт сводка, она будет отменена.
 
 | Проверяется | Не проверяется |
 |---|---|
-| `config.yml` и обязательные секреты | |
-| сессия Telegram | |
-| каждый чат-источник находится и его история читается | |
+| `config.yml` и обязательные секреты | — |
+| сессия Telegram | — |
+| каждый чат-источник находится и его история читается | — |
 | каждый целевой чат находится | есть ли у вас право **писать** в него |
 | ключ LLM; с `anthropic` — ещё и модель | с `openrouter`: имя модели и баланс аккаунта (только собственный кредитный лимит ключа) |
 
@@ -100,7 +101,7 @@ go run ./api/cmd/doctor --config config.local.yml    # или другой фа�
 [ok] telegram: signed in
 [ok] source_chats[0]
 [FAIL] source_chats[1]: cannot open the chat (USERNAME_NOT_OCCUPIED)
-       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported
+       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported; if all that is right, run doctor again
 [ok] target_chat (posting rights not checked)
 [ok] llm: anthropic key and model accepted
 

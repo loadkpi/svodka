@@ -39,8 +39,8 @@ type LLM interface {
 
 // Default deadlines of the individual checks.
 const (
-	defaultLoginTimeout = time.Minute // connect + auth status
-	defaultChatTimeout  = time.Minute
+	defaultLoginTimeout = time.Minute     // connect + auth status
+	defaultChatTimeout  = 2 * time.Minute // as in the digest run, so both agree
 	defaultLLMTimeout   = 30 * time.Second
 )
 
@@ -235,7 +235,7 @@ func (r *report) chat(ctx context.Context, timeout time.Duration, label, note st
 			reason += " (" + rpc.Type + ")"
 		}
 		r.fail(label+": "+reason, "check the spelling and that the signed-in account can open this chat; "+
-			"a numeric id works only for chats in your dialog list; invite links are not supported")
+			"a numeric id works only for chats in your dialog list; invite links are not supported; if all that is right, run doctor again")
 	}
 }
 

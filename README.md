@@ -60,7 +60,7 @@ the project from this template as a **private** repository.
    **Doctor** → **Run workflow**. A green run means the config, the Telegram session,
    every chat and the LLM key are fine; nothing is sent. See
    [Check before the first run](#check-before-the-first-run).
-7. **Test it.** Open the **Actions** tab, enable workflows if prompted, pick
+7. **Test it.** Open the **Actions** tab, pick
    **Daily digest** → **Run workflow**. With `target_chat: "me"` the digest lands in
    your **Saved Messages**. Confirm the run logs are clean (only metrics — no message
    content or secrets).
@@ -81,13 +81,14 @@ go run ./api/cmd/doctor --config config.local.yml    # or another file
 
 Do not run it locally while a scheduled run is in progress: one Telegram session used
 from two places at once is invalidated (`AUTH_KEY_DUPLICATED`). In Actions the two
-workflows wait for each other.
+workflows take turns, but only one run can wait: starting Doctor again while a digest is
+waiting cancels that digest.
 
 | Checked | Not checked |
 |---|---|
-| `config.yml` and required secrets | |
-| the Telegram session | |
-| every source chat can be resolved and its history read | |
+| `config.yml` and required secrets | — |
+| the Telegram session | — |
+| every source chat can be resolved and its history read | — |
 | every target chat can be resolved | whether you may **post** there |
 | the LLM key; with `anthropic` also the model | with `openrouter`: the model name and the account balance (only the key's own credit limit) |
 
@@ -100,7 +101,7 @@ the first route. A failed check makes the run red, for example:
 [ok] telegram: signed in
 [ok] source_chats[0]
 [FAIL] source_chats[1]: cannot open the chat (USERNAME_NOT_OCCUPIED)
-       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported
+       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported; if all that is right, run doctor again
 [ok] target_chat (posting rights not checked)
 [ok] llm: anthropic key and model accepted
 
