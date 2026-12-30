@@ -1,10 +1,14 @@
 package llm
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/option"
 )
 
 func TestExtractText(t *testing.T) {
@@ -48,5 +52,28 @@ func TestExtractText(t *testing.T) {
 				t.Errorf("extractText = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestClaudeSummarizeUsage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"content": [{"type":"text","text":"hello"}],
+			"stop_reason": "max_tokens",
+			"usage": {"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":7,"cache_creation_input_tokens":2}
+		}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := NewClaude(testKey, option.WithBaseURL(srv.URL), option.WithMaxRetries(0))
+
+	got, err := c.Summarize(context.Background(), Input{User: "u", Model: "claude-x", MaxTokens: 5})
+	if err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+	want := Result{Text: "hello", InputTokens: 10, OutputTokens: 5,
+		CacheReadTokens: 7, CacheWriteTokens: 2, Truncated: true}
+	if got != want {
+		t.Errorf("got %+v want %+v", got, want)
 	}
 }

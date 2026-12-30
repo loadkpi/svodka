@@ -54,5 +54,10 @@ func decodeSnapshot(data []byte) (Snapshot, error) {
 	if s.Schema != currentSchema {
 		return Snapshot{}, fmt.Errorf("unsupported snapshot schema %d (want %d)", s.Schema, currentSchema)
 	}
+	// Older snapshots lack Index. A snapshot is not tied to a route, so in eval
+	// it is the chat's position in the snapshot.
+	for i := range s.Chats {
+		s.Chats[i].Index = i
+	}
 	return s, nil
 }

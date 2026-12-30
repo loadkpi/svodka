@@ -98,6 +98,12 @@ func runRoute(ctx context.Context, api *tg.Client, resolver *telegram.Resolver, 
 		ExtraInstructions: d.Cfg.ExtraInstructions,
 		Backlinks:         d.Cfg.Backlinks == nil || *d.Cfg.Backlinks,
 	})
+	// Before the error check: a cut summary is worth reporting even when a
+	// later call failed.
+	for _, chat := range usage.TruncatedChats {
+		d.Log.Warn(ctx, "chat summary truncated at max_output_tokens; raise max_output_tokens or narrow the window",
+			"route", idx, "chat_index", chat, "max_output_tokens", d.Cfg.MaxOutputTokens)
+	}
 	if err != nil {
 		return fmt.Errorf("build digest: %w", err)
 	}
@@ -121,8 +127,12 @@ func runRoute(ctx context.Context, api *tg.Client, resolver *telegram.Resolver, 
 		"route", idx,
 		"digest_chars", runeLen(text),
 		"tokens_in", usage.InputTokens, "tokens_out", usage.OutputTokens,
+		"cache_read", usage.CacheReadTokens, "cache_write", usage.CacheWriteTokens,
 		"links_removed", usage.LinksRemoved,
 		"llm_ms", time.Since(llmStart).Milliseconds())
+
+	// After the metrics: digest_chars counts what the model wrote.
+	text = markTruncated(text, d.Cfg.OutputLang, usage.Truncated)
 
 	sendStart := time.Now()
 	sendCtx, cancelSend := context.WithTimeout(ctx, sendTimeout)
@@ -153,6 +163,7 @@ func collect(ctx context.Context, api *tg.Client, r *telegram.Resolver, refs []s
 			log.Warn(ctx, "resolve/fetch failed; skipping chat", "chat_index", i, "err", err.Error())
 			continue
 		}
+		cm.Index = i
 		st.ok++
 		st.messages += len(cm.Messages)
 		st.chars += chatChars(cm)

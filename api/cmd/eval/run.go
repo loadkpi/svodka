@@ -121,6 +121,9 @@ func runModel(ctx context.Context, log *logger.Logger, key, dir, model string, s
 		return modelResult{Model: model, Err: err}
 	}
 
+	// A cut map summary degrades the digest too, so it counts for comparison.
+	truncated := usage.Truncated || len(usage.TruncatedChats) > 0
+
 	digestChars := len([]rune(text))
 	path := filepath.Join(dir, "digest-"+sanitizeModel(model)+".md")
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
@@ -131,7 +134,7 @@ func runModel(ctx context.Context, log *logger.Logger, key, dir, model string, s
 	log.Info(ctx, "model done",
 		"model", model,
 		"tokens_in", usage.InputTokens, "tokens_out", usage.OutputTokens,
-		"duration_ms", durationMs, "digest_chars", digestChars, "truncated", usage.Truncated)
+		"duration_ms", durationMs, "digest_chars", digestChars, "truncated", truncated)
 
 	return modelResult{
 		Model:       model,
@@ -139,6 +142,6 @@ func runModel(ctx context.Context, log *logger.Logger, key, dir, model string, s
 		TokensOut:   usage.OutputTokens,
 		DurationMs:  durationMs,
 		DigestChars: digestChars,
-		Truncated:   usage.Truncated,
+		Truncated:   truncated,
 	}
 }

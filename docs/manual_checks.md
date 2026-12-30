@@ -49,3 +49,15 @@
 - [ ] После всех прогонов ни в Saved Messages, ни в целевых чатах ничего не появилось.
 - [ ] **Daily digest** после этого проходит (сессия не пострадала).
 
+
+## M24 — обрыв по лимиту и счётчики кэша (ADR-13)
+
+Стоит немного денег на LLM — запускать ли, решает человек. Локально или в Codespace.
+
+- [ ] `go run ./api/cmd/svodka --max-output-tokens 100 --target-chat me` (при `routes` флаг
+  `--target-chat` не действует — временно уберите `routes`): в Saved Messages сводка с
+  пометкой «⚠ …» в конце.
+- [ ] В логе WARN «digest truncated…»; если сработал map-reduce — ещё WARN «chat summary
+  truncated…» с `chat_index`, совпадающим с позицией чата в `source_chats` (с нуля).
+- [ ] В строке «digest built» `cache_read=0` и `cache_write=0` (промпты ниже порога кэша,
+  ADR-9).

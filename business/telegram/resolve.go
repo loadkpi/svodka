@@ -38,7 +38,8 @@ var errChatIDNotFound = errors.New("chat id not found among your dialogs (join i
 
 // Resolver turns config chat references (@username, t.me links, numeric ids)
 // into peers. A single Resolver is built per run so the peers.Manager cache and
-// the lazily-scanned dialog map are shared across all source chats.
+// the lazily-scanned dialog map are shared across all source chats. It is not
+// safe for concurrent use: resolve chats one at a time (ADR-8).
 type Resolver struct {
 	api     *tg.Client
 	manager *peers.Manager

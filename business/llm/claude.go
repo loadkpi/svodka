@@ -52,8 +52,9 @@ func (c *Claude) Summarize(ctx context.Context, in Input) (Result, error) {
 		},
 	}
 	if in.System != "" {
-		// cache_control pays off across the multiple map-reduce calls in one
-		// run that share this system prompt (no effect on a single call).
+		// Meant for the map calls of one run, which share this system prompt.
+		// It does not fire today: our prompts are below the model's minimum
+		// cacheable length, which the API skips silently (ADR-9).
 		params.System = []anthropic.TextBlockParam{{
 			Text:         in.System,
 			CacheControl: anthropic.NewCacheControlEphemeralParam(),
@@ -70,10 +71,12 @@ func (c *Claude) Summarize(ctx context.Context, in Input) (Result, error) {
 		return Result{}, errors.New("claude returned no text content")
 	}
 	return Result{
-		Text:         text,
-		InputTokens:  int(resp.Usage.InputTokens),
-		OutputTokens: int(resp.Usage.OutputTokens),
-		Truncated:    resp.StopReason == anthropic.StopReasonMaxTokens,
+		Text:             text,
+		InputTokens:      int(resp.Usage.InputTokens),
+		OutputTokens:     int(resp.Usage.OutputTokens),
+		CacheReadTokens:  int(resp.Usage.CacheReadInputTokens),
+		CacheWriteTokens: int(resp.Usage.CacheCreationInputTokens),
+		Truncated:        resp.StopReason == anthropic.StopReasonMaxTokens,
 	}, nil
 }
 
