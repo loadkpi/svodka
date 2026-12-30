@@ -47,6 +47,8 @@ the project from this template as a **private** repository.
      **Settings → Secrets and variables → Actions** as `SVODKA_TELEGRAM_SESSION`
      yourself, then clear your terminal.
 
+   It always signs in afresh, ignoring an already set `SVODKA_TELEGRAM_SESSION`.
+
    The login command never logs your phone, code or password, and prints the session
    only in the manual-fallback case.
 4. **Add your Anthropic key** as a repository Actions secret `SVODKA_ANTHROPIC_KEY`
@@ -70,9 +72,9 @@ here. See [`config.example.yml`](config.example.yml) for a documented example.
 |---|---|---|
 | `source_chats` | — (required) | Chats to read: `@username`, a `t.me/<name>` link, or a numeric id for private chats without a username. |
 | `target_chat` | `"me"` | Where to post. `"me"` = your Saved Messages (safe preview); `"@group"` = a group/channel (go live). |
-| `window_hours` | `24` | How far back to read, in hours. |
+| `window_hours` | `24` | How far back to read, in hours; must be greater than 0 (`0` in the file means the default). |
 | `output_lang` | `"ru"` | Digest language (ISO 639-1, e.g. `ru`, `en`). |
-| `timezone` | `"UTC"` | IANA timezone for time wording in the digest (the example uses `Europe/Belgrade`). |
+| `timezone` | `"UTC"` | IANA timezone for time wording in the digest (the example uses `Europe/Belgrade`). Checked at startup: an unknown name stops the run before it connects to Telegram. |
 | `llm_provider` | `"anthropic"` | LLM backend: `anthropic` (direct API, default) or `openrouter` (one key, hundreds of models via OpenRouter's OpenAI-compatible API; needs `SVODKA_OPENROUTER_KEY`). |
 | `model` | `"claude-sonnet-4-6"` | With `anthropic` — an Anthropic model id (cheaper ↔ better): `claude-haiku-4-5` (cheapest/fastest, fine for most digests) · `claude-sonnet-4-6` (balanced) · `claude-opus-4-8` (highest quality). With `openrouter` — **required**, a `vendor/model` slug from [openrouter.ai/models](https://openrouter.ai/models) (e.g. `openai/gpt-5`). |
 | `max_output_tokens` | `2000` | Output token budget for the summary. |

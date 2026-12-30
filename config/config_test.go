@@ -1,7 +1,10 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -176,6 +179,7 @@ func TestValidateRoutes(t *testing.T) {
 	// A Config that is valid apart from the source-chat shape under test.
 	newCfg := func(s Settings) *Config {
 		s.LLMProvider = "anthropic"
+		s.WindowHours = 24
 		c := &Config{Settings: s}
 		c.Telegram.Session = "sess"
 		c.Anthropic.Key = "key"
@@ -216,6 +220,7 @@ func TestValidateLLMProvider(t *testing.T) {
 	newCfg := func(provider, anthropicKey, openRouterKey, model string) *Config {
 		c := &Config{Settings: Settings{
 			SourceChats: []string{"@a"},
+			WindowHours: 24,
 			LLMProvider: provider,
 			Model:       model,
 		}}
@@ -269,6 +274,107 @@ func TestSplitChats(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := splitChats(tt.in); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("splitChats(%q) = %#v, want %#v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// The window must be positive (an empty one silently produces nothing), while a
+// yaml `window_hours: 0` keeps meaning "default" for existing config files.
+func TestValidateWindow(t *testing.T) {
+	tests := []struct {
+		name    string
+		hours   int
+		wantErr bool
+	}{
+		{"positive ok", 1, false},
+		{"zero errors", 0, true},
+		{"negative errors", -1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &Config{Settings: Settings{WindowHours: tt.hours}}
+			if err := c.validateWindow(); (err != nil) != tt.wantErr {
+				t.Errorf("got err %v, want error: %v", err, tt.wantErr)
+			}
+		})
+	}
+
+	t.Run("yaml zero becomes the default", func(t *testing.T) {
+		s := Settings{WindowHours: 0}
+		applyDefaults(&s)
+		if s.WindowHours != 24 {
+			t.Errorf("got %d, want 24", s.WindowHours)
+		}
+	})
+}
+
+// A mistyped timezone fails validation, naming the value and the expected form.
+func TestValidateTimezone(t *testing.T) {
+	newCfg := func(tz string) *Config {
+		c := &Config{Settings: Settings{
+			SourceChats: []string{"@a"},
+			WindowHours: 24,
+			Timezone:    tz,
+			LLMProvider: "anthropic",
+		}}
+		c.Telegram.Session = "sess"
+		c.Anthropic.Key = "key"
+		return c
+	}
+
+	t.Run("IANA name ok", func(t *testing.T) {
+		if err := newCfg("Europe/Belgrade").validate(); err != nil {
+			t.Errorf("unexpected error: %v", err)
+		}
+	})
+	t.Run("unknown name errors", func(t *testing.T) {
+		err := newCfg("Europe/Belgarde").validate()
+		if err == nil {
+			t.Fatal("got nil, want error")
+		}
+		for _, want := range []string{`"Europe/Belgarde"`, "IANA", `"UTC"`} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("got %q, want it to contain %q", err, want)
+			}
+		}
+	})
+}
+
+// yaml.v3 quotes offending values in its errors, and in config.yml those are
+// chat refs: none may reach the returned (and later logged) error (NFR-2).
+func TestLoadSettings_ErrorsOmitValues(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		ref  string
+		want string
+	}{
+		{"scalar instead of list", "source_chats: \"@ab\"\n", "@ab", "line 1: cannot unmarshal !!str <value> into []string"},
+		{"ref with a backtick", "source_chats: \"@a`b\"\n", "a`b", "line 1: cannot unmarshal !!str <value> into []string"},
+		{"ref with a newline", "source_chats: \"@a\\nb\"\n", "@a", "line 1:"},
+		{"two bad values", "source_chats: \"@ab\"\nwindow_hours: \"@cd\"\n", "@", "line 2: cannot unmarshal !!str <value> into int"},
+		{"duplicate key", "\"@secret\": 1\n\"@secret\": 2\n", "secret", "line 2: mapping key <value> already defined at line 1"},
+		// yaml.v3 reports no line number for this one.
+		{"unknown anchor", "target_chat: *secret\n", "secret", "unknown anchor <value> referenced"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yml")
+			if err := os.WriteFile(path, []byte(tt.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := loadSettings(path)
+			if err == nil {
+				t.Fatal("got nil, want error")
+			}
+			// The temp path is part of the message and is not a value from the file.
+			msg := strings.ReplaceAll(err.Error(), path, "config.yml")
+			if strings.Contains(msg, tt.ref) {
+				t.Errorf("got %q, want no %q in it", msg, tt.ref)
+			}
+			if !strings.Contains(msg, tt.want) {
+				t.Errorf("got %q, want it to contain %q", msg, tt.want)
 			}
 		})
 	}

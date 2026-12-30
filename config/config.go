@@ -14,7 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/ardanlabs/conf/v3"
 	yaml "gopkg.in/yaml.v3"
@@ -93,6 +95,16 @@ type Overrides struct {
 	Backlinks         *bool     `conf:"flag:backlinks,help:override backlinks"`
 }
 
+// Location loads the configured timezone. It is the only place that does, so
+// the startup check and the run cannot disagree on what a valid name is.
+func (s Settings) Location() (*time.Location, error) {
+	loc, err := time.LoadLocation(s.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf(`invalid timezone %q: use an IANA name such as "Europe/Belgrade" or "UTC": %w`, s.Timezone, err)
+	}
+	return loc, nil
+}
+
 // Config is the full configuration used by the svodka job.
 type Config struct {
 	Secrets
@@ -161,6 +173,9 @@ func LoadForCapture() (*Config, error) {
 	if err := cfg.validateWindow(); err != nil {
 		return nil, err
 	}
+	if err := cfg.validateTimezone(); err != nil {
+		return nil, err
+	}
 	return cfg, nil
 }
 
@@ -202,9 +217,34 @@ func loadSettings(path string) (Settings, error) {
 
 	var s Settings
 	if err := yaml.Unmarshal(data, &s); err != nil {
-		return Settings{}, fmt.Errorf("parsing %q: %w", path, err)
+		return Settings{}, fmt.Errorf("parsing %q: %w", path, redactYAMLError(err))
 	}
 	return s, nil
+}
+
+// quoted matches from the first quote in a message to the last quote of the same
+// kind. Greedy on purpose: a quoted value may itself contain that quote, other
+// quotes or newlines.
+var quoted = regexp.MustCompile("(?s)`.*`|'.*'|\".*\"")
+
+// redactYAMLError removes the quoted fragments of a yaml.v3 error. The library
+// quotes offending values (a mistyped scalar, a duplicate key, an unknown
+// anchor), which in config.yml are often chat refs, and these errors are logged
+// (NFR-2/ADR-22). Line numbers and type names are outside the quotes and stay.
+func redactYAMLError(err error) error {
+	redact := func(msg string) string { return quoted.ReplaceAllString(msg, "<value>") }
+
+	var typeErr *yaml.TypeError
+	if !errors.As(err, &typeErr) {
+		return errors.New(redact(err.Error()))
+	}
+	// One entry per problem: redacting them one by one keeps the greedy match
+	// from swallowing the line numbers between two quoted values.
+	msgs := make([]string, len(typeErr.Errors))
+	for i, msg := range typeErr.Errors {
+		msgs[i] = redact(msg)
+	}
+	return &yaml.TypeError{Errors: msgs}
 }
 
 func applyDefaults(s *Settings) {
@@ -322,6 +362,9 @@ func (c *Config) validate() error {
 	if err := c.validateWindow(); err != nil {
 		return err
 	}
+	if err := c.validateTimezone(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -369,10 +412,19 @@ func (c *Config) validateRoutes() error {
 	return nil
 }
 
-// validateWindow requires a non-negative window.
+// validateWindow requires a positive window: an empty one would yield an empty
+// digest on every run, which looks like success. A zero in config.yml never gets
+// here (applyDefaults turns it into 24), only an explicit --window-hours 0 does.
 func (c *Config) validateWindow() error {
-	if c.WindowHours < 0 {
-		return fmt.Errorf("window_hours must be >= 0, got %d", c.WindowHours)
+	if c.WindowHours <= 0 {
+		return fmt.Errorf("window_hours must be > 0, got %d", c.WindowHours)
 	}
 	return nil
+}
+
+// validateTimezone rejects a mistyped timezone at load time, before any
+// Telegram connection is made.
+func (c *Config) validateTimezone() error {
+	_, err := c.Location()
+	return err
 }

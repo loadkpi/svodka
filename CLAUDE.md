@@ -105,7 +105,7 @@ dependencies (interfaces, `io.Reader`) to keep cores testable.
 - **Comments in code/config/.gitignore are in English; the `docs/` are in Russian.**
 - `docs/architecture.md` is the **design source of truth** — every non-trivial decision is
   an ADR (ADR-1 … ADR-22). `docs/plan.md` is the **status source of truth** — milestones
-  M0–M6, M8–M14, M20.1/.2, M21, M23 and M25–M28 are done; M7 and M22 are partial (owner-side
+  M0–M6, M8–M14, M20.1/.2, M21, M23, M25–M28 and M30 are done; M7 and M22 are partial (owner-side
   checks); M15–M19 and M24 are planned. Update both when you make decisions.
 - Working rhythm: for a new milestone, settle the design fork **before writing code** (the
   `adr-scout` read-only agent produces a decision brief; record the choice as an ADR), then
