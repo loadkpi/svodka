@@ -46,8 +46,10 @@ svodka/
   api/cmd/
     svodka/main.go             # ежедневная задача (entrypoint)
     login/main.go              # одноразовый интерактивный логин → session → gh secret set
+    doctor/main.go             # проверка настройки без отправки (ADR-23)
   app/
     summarize/summarize.go     # use-case: оркестрация read → digest → send
+    doctor/doctor.go           # use-case: проверки конфига, Telegram, чатов и ключа LLM
   business/
     telegram/
       client.go                # сборка gotd Client (Options, middlewares)
@@ -65,6 +67,7 @@ svodka/
   config/
     config.go                  # Config + Load(): conf(env) + yaml(file) + дефолты + валидация
   .github/workflows/daily.yml  # schedule cron + workflow_dispatch
+  .github/workflows/doctor.yml # только workflow_dispatch: проверка настройки
   .devcontainer/devcontainer.json  # Codespaces: Go + gh
   docs/                        # эти документы
   README.md                    # инструкция Deployer'у
@@ -125,9 +128,15 @@ svodka/
   отдельного чата, жёсток к LLM/`Send`, пустой дайджест не отправляет (ADR-11). Чистые
   хелперы — `helpers.go`.
 
-### 4.6 `api/cmd/*`
+### 4.6 `app/doctor`
+- `Run(ctx, Deps{Out, Cfg, ConfigErrs, Telegram, LLM, таймауты}) error` — отчёт
+  `[ok]/[FAIL]/[skip]`, ничего не отправляет. Интерфейсы `Telegram`, `Session`, `LLM`
+  объявлены здесь (у потребителя), адаптеры — в `api/cmd/doctor` (ADR-23).
+
+### 4.7 `api/cmd/*`
 - `svodka/main.go`: `signal.NotifyContext`; `config.Load`; `telegram.Client.Run`
   → `summarize.Run`; коды выхода и понятные ошибки.
+- `doctor/main.go`: `config.LoadForCheck` → `doctor.Run`; код 1, если есть `[FAIL]`.
 - `login/main.go`: интерактивный `auth.UserAuthenticator` (stdin); по успеху экспорт
   session → base64 → `gh secret set SVODKA_TELEGRAM_SESSION` (fallback: печать + инструкция).
 
@@ -448,3 +457,26 @@ max_output_tokens: 2000
   тоже режется. Дополнительно в valid включаются t.me-ссылки, дословно встречающиеся в
   текстах входных сообщений, — процитированный моделью контент не считается битой ссылкой.
   Снапшоты eval обратно совместимы (новое поле → пустой username → приватный формат).
+- **ADR-23. `doctor`: проверка настройки отдельной командой (M19).**
+  Отдельная `api/cmd/doctor`, а не флаг `--check`: основной путь не обрастает ветками.
+  Секрет сессии нельзя прочитать обратно, поэтому у большинства владельцев сессия есть
+  только в Actions — отсюда `doctor.yml` (только `workflow_dispatch`, общая с `daily.yml`
+  concurrency-группа `telegram-session`, без `HAS_SECRETS`: отсутствие секретов должно
+  быть красным). Что и как проверяется:
+  - конфиг — `config.LoadForCheck`: все валидаторы по отдельности, чтобы проблемы были
+    видны разом; если env/флаги/файл не разбираются, остальное пропускается;
+  - Telegram — вход и `Auth().Status`; чат-источник — `Resolve` + `FetchWindow(since=now)`
+    (один запрос истории, ничего не меняет); target — только `Resolve` (`me` — без
+    запроса). Право писать не проверяется: надёжно это показывает только отправка;
+  - LLM — метод `Check` у `Claude` (`GET /v1/models/{model}`: ключ и модель) и
+    `OpenRouter` (`GET /key`: ключ и остаток его лимита; модель и баланс не проверяются;
+    поле `label` не читается — в нём часть ключа). Оба запроса бесплатные. В `Provider`
+    метод не добавлен: он нужен только `doctor`.
+
+  Проверки независимы: сбой Telegram не отменяет проверку ключа. Дедлайны: вход 1 мин,
+  чат 1 мин, LLM 30 с. gotd переподключается, пока жив контекст, поэтому дедлайн входа
+  вешается на весь `Run`, но таймером, который снимается после `Status`: чаты проверяются
+  внутри того же `Run`. NFR-2: чаты называются позицией с нуля (как `route`/`chat_index`
+  в логах), тексты ошибок Telegram по чатам не печатаются вовсе (библиотека может
+  процитировать ref) — только таймаут, invite-ссылка или код RPC; тело ответа LLM-API
+  отбрасывается, остаётся HTTP-статус.

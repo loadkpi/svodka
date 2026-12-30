@@ -56,12 +56,56 @@ the project from this template as a **private** repository.
    Codespace, export it there too.
 5. **Edit `config.yml`** (the web UI is fine): list your `source_chats` and keep
    `target_chat: "me"` for now. See [Configuration](#configuration) below.
-6. **Test it.** Open the **Actions** tab, enable workflows if prompted, pick
+6. **Check before the first run.** **Actions** tab (enable workflows if prompted) →
+   **Doctor** → **Run workflow**. A green run means the config, the Telegram session,
+   every chat and the LLM key are fine; nothing is sent. See
+   [Check before the first run](#check-before-the-first-run).
+7. **Test it.** Open the **Actions** tab, enable workflows if prompted, pick
    **Daily digest** → **Run workflow**. With `target_chat: "me"` the digest lands in
    your **Saved Messages**. Confirm the run logs are clean (only metrics — no message
    content or secrets).
-7. **Go live.** Change `target_chat` to a group/channel you can post to. Adjust the
+8. **Go live.** Change `target_chat` to a group/channel you can post to. Adjust the
    schedule if you like — see [Schedule](#schedule).
+
+### Check before the first run
+
+`doctor` checks a setup without sending anything. Run it from the **Actions** tab
+(**Doctor** → **Run workflow**) — a secret cannot be read back, so that is usually the
+only place that has your session — or locally with the same `SVODKA_` variables as the
+job:
+
+```sh
+make doctor                                          # uses config.yml
+go run ./api/cmd/doctor --config config.local.yml    # or another file
+```
+
+Do not run it locally while a scheduled run is in progress: one Telegram session used
+from two places at once is invalidated (`AUTH_KEY_DUPLICATED`). In Actions the two
+workflows wait for each other.
+
+| Checked | Not checked |
+|---|---|
+| `config.yml` and required secrets | |
+| the Telegram session | |
+| every source chat can be resolved and its history read | |
+| every target chat can be resolved | whether you may **post** there |
+| the LLM key; with `anthropic` also the model | with `openrouter`: the model name and the account balance (only the key's own credit limit) |
+
+Chats are named by their position, never by name, and positions start at **0**:
+`source_chats[1]` is the second chat of the list, `routes[0].target_chat` is the target of
+the first route. A failed check makes the run red, for example:
+
+```
+[ok] config
+[ok] telegram: signed in
+[ok] source_chats[0]
+[FAIL] source_chats[1]: cannot open the chat (USERNAME_NOT_OCCUPIED)
+       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported
+[ok] target_chat (posting rights not checked)
+[ok] llm: anthropic key and model accepted
+
+failed checks: 1
+```
 
 ## Configuration
 
@@ -196,7 +240,8 @@ A failed run of **Daily digest** (scheduled or manual) shows up in three places:
 - GitHub's own notification email about the failed workflow, if your notification
   settings allow it.
 
-Open the run log first. A dead Telegram session shows up as `no authorized Telegram
+Open the run log first (**Actions → Doctor → Run workflow** also tells which part of
+the setup is broken). A dead Telegram session shows up as `no authorized Telegram
 session`, `AUTH_KEY_UNREGISTERED`, `AUTH_KEY_DUPLICATED` or `SESSION_REVOKED`. To
 refresh it, sign in again as in [step 3](#steps): open a Codespace and run
 
