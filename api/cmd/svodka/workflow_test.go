@@ -110,9 +110,10 @@ case "$1 $2" in
 	jq -r "$filter" <<<"$STUB_ISSUES"
 	;;
 "issue create")
-	if [ -n "$STUB_REJECT_ASSIGNEE" ]; then
-		for a in "$@"; do [ "$a" != --assignee ] || exit 1; done
-	fi
+	echo "https://github.example/$GH_REPO/issues/9"
+	;;
+"api "*)
+	[ -z "$STUB_REJECT_ASSIGNEE" ] || exit 1
 	;;
 esac
 `
@@ -122,6 +123,9 @@ func TestWorkflowReportScript(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("bash not found")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not found")
 	}
 
 	if len(report.Steps) != 1 {
@@ -161,26 +165,22 @@ func TestWorkflowReportScript(t *testing.T) {
 	tests := []struct {
 		name    string
 		env     []string
-		needJQ  bool
 		wantErr bool
-		want    []string // "subcommand" or "subcommand+assignee", in call order
+		want    []string // subcommands in call order; "assign" is the REST call
 	}{
-		{name: "no open issue", env: []string{"STUB_ISSUES=[]"}, needJQ: true,
-			want: []string{"list", "create+assignee"}},
-		{name: "same title by another author", env: []string{"STUB_ISSUES=" + otherIssue}, needJQ: true,
-			want: []string{"list", "create+assignee"}},
-		{name: "open bot issue", env: []string{"STUB_ISSUES=" + botIssue}, needJQ: true,
+		{name: "no open issue", env: []string{"STUB_ISSUES=[]"},
+			want: []string{"list", "create", "assign"}},
+		{name: "same title by another author", env: []string{"STUB_ISSUES=" + otherIssue},
+			want: []string{"list", "create", "assign"}},
+		{name: "open bot issue", env: []string{"STUB_ISSUES=" + botIssue},
 			want: []string{"list", "comment"}},
-		{name: "assignee rejected", env: []string{"STUB_ISSUES=[]", "STUB_REJECT_ASSIGNEE=1"}, needJQ: true,
-			want: []string{"list", "create+assignee", "create"}},
+		{name: "assignee rejected", env: []string{"STUB_ISSUES=[]", "STUB_REJECT_ASSIGNEE=1"},
+			want: []string{"list", "create", "assign"}},
 		{name: "list error", env: []string{"STUB_LIST_FAIL=1"}, wantErr: true,
 			want: []string{"list"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := exec.LookPath("jq"); err != nil && tt.needJQ {
-				t.Skip("jq not found")
-			}
 			dir, logDir := t.TempDir(), t.TempDir()
 			script := filepath.Join(dir, "step.sh")
 			if err := os.WriteFile(script, []byte(step.Run), 0o600); err != nil {
@@ -207,12 +207,12 @@ func TestWorkflowReportScript(t *testing.T) {
 			var got []string
 			for _, args := range ghCalls(t, logDir) {
 				call := args[1]
-				if slices.Contains(args, "--assignee") {
-					call += "+assignee"
+				if args[0] == "api" {
+					call = "assign"
 				}
 				got = append(got, call)
 
-				switch args[1] {
+				switch call {
 				case "create":
 					body := flagValue(args, "--body")
 					for _, want := range []string{runURL, readmeURL} {
@@ -223,8 +223,9 @@ func TestWorkflowReportScript(t *testing.T) {
 					if title := flagValue(args, "--title"); title != "Daily digest failed" {
 						t.Errorf("title: got %q, want %q", title, "Daily digest failed")
 					}
-					if slices.Contains(args, "--assignee") && flagValue(args, "--assignee") != "o" {
-						t.Errorf("assignee: got %q, want o", flagValue(args, "--assignee"))
+				case "assign":
+					if args[1] != "repos/o/r/issues/9/assignees" || flagValue(args, "-f") != "assignees[]=o" {
+						t.Errorf("assign: got %q, want owner o on the new issue 9", args)
 					}
 				case "comment":
 					if args[2] != "7" || !strings.Contains(flagValue(args, "--body"), runURL) {

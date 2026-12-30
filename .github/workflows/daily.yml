@@ -38,7 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Two runs using one Telegram session at once get AUTH_KEY_DUPLICATED,
-    # which invalidates the session for good: queue them instead.
+    # which invalidates the session for good, so they take turns. GitHub keeps
+    # only one waiting run per group: a newer one replaces it.
     concurrency:
       group: telegram-session
       cancel-in-progress: false
@@ -113,7 +114,10 @@ jobs:
           EOF
           )
 
-          # Assigning the owner is what gets them notified. An organization
-          # cannot be an assignee, hence the retry without one.
-          gh issue create --title "$title" --body "$body" --assignee "$OWNER" ||
-            gh issue create --title "$title" --body "$body"
+          url=$(gh issue create --title "$title" --body "$body")
+
+          # Assigning the owner is what gets them notified. A separate call that
+          # may fail (an organization cannot be an assignee): with --assignee, gh
+          # can report an error after the issue already exists.
+          gh api "repos/$GH_REPO/issues/${url##*/}/assignees" --silent -f "assignees[]=$OWNER" ||
+            echo "Issue opened, but $OWNER could not be assigned."
