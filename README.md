@@ -72,7 +72,7 @@ here. See [`config.example.yml`](config.example.yml) for a documented example.
 |---|---|---|
 | `source_chats` | — (required) | Chats to read: `@username`, a `t.me/<name>` link, or a numeric id for private chats without a username. |
 | `target_chat` | `"me"` | Where to post. `"me"` = your Saved Messages (safe preview); `"@group"` = a group/channel (go live). |
-| `window_hours` | `24` | How far back to read, in hours; must be greater than 0 (`0` in the file means the default). |
+| `window_hours` | `24` | How far back to read, in hours. `0` in the file means the default; `--window-hours 0` is an error. |
 | `output_lang` | `"ru"` | Digest language (ISO 639-1, e.g. `ru`, `en`). |
 | `timezone` | `"UTC"` | IANA timezone for time wording in the digest (the example uses `Europe/Belgrade`). Checked at startup: an unknown name stops the run before it connects to Telegram. |
 | `llm_provider` | `"anthropic"` | LLM backend: `anthropic` (direct API, default) or `openrouter` (one key, hundreds of models via OpenRouter's OpenAI-compatible API; needs `SVODKA_OPENROUTER_KEY`). |
