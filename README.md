@@ -60,7 +60,7 @@ the project from this template as a **private** repository.
    **Doctor** → **Run workflow**. A green run means the config, the Telegram session,
    every chat and the LLM key are fine; nothing is sent. See
    [Check before the first run](#check-before-the-first-run).
-7. **Test it.** Open the **Actions** tab, enable workflows if prompted, pick
+7. **Test it.** Open the **Actions** tab, pick
    **Daily digest** → **Run workflow**. With `target_chat: "me"` the digest lands in
    your **Saved Messages**. Confirm the run logs are clean (only metrics — no message
    content or secrets).
@@ -81,13 +81,14 @@ go run ./api/cmd/doctor --config config.local.yml    # or another file
 
 Do not run it locally while a scheduled run is in progress: one Telegram session used
 from two places at once is invalidated (`AUTH_KEY_DUPLICATED`). In Actions the two
-workflows wait for each other.
+workflows take turns, but only one run can wait: starting Doctor again while a digest is
+waiting cancels that digest.
 
 | Checked | Not checked |
 |---|---|
-| `config.yml` and required secrets | |
-| the Telegram session | |
-| every source chat can be resolved and its history read | |
+| `config.yml` and required secrets | — |
+| the Telegram session | — |
+| every source chat can be resolved and its history read | — |
 | every target chat can be resolved | whether you may **post** there |
 | the LLM key; with `anthropic` also the model | with `openrouter`: the model name and the account balance (only the key's own credit limit) |
 
@@ -100,7 +101,7 @@ the first route. A failed check makes the run red, for example:
 [ok] telegram: signed in
 [ok] source_chats[0]
 [FAIL] source_chats[1]: cannot open the chat (USERNAME_NOT_OCCUPIED)
-       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported
+       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported; if all that is right, run doctor again
 [ok] target_chat (posting rights not checked)
 [ok] llm: anthropic key and model accepted
 
@@ -116,7 +117,7 @@ here. See [`config.example.yml`](config.example.yml) for a documented example.
 |---|---|---|
 | `source_chats` | — (required) | Chats to read: `@username`, a `t.me/<name>` link, or a numeric id for private chats without a username. |
 | `target_chat` | `"me"` | Where to post. `"me"` = your Saved Messages (safe preview); `"@group"` = a group/channel (go live). |
-| `window_hours` | `24` | How far back to read, in hours; must be greater than 0 (`0` in the file means the default). |
+| `window_hours` | `24` | How far back to read, in hours. `0` in the file means the default; `--window-hours 0` is an error. |
 | `output_lang` | `"ru"` | Digest language (ISO 639-1, e.g. `ru`, `en`). |
 | `timezone` | `"UTC"` | IANA timezone for time wording in the digest (the example uses `Europe/Belgrade`). Checked at startup: an unknown name stops the run before it connects to Telegram. |
 | `llm_provider` | `"anthropic"` | LLM backend: `anthropic` (direct API, default) or `openrouter` (one key, hundreds of models via OpenRouter's OpenAI-compatible API; needs `SVODKA_OPENROUTER_KEY`). |
@@ -232,7 +233,8 @@ The job runs daily at **06:00 UTC** by default. Edit the `cron` line in
 A failed run of **Daily digest** (scheduled or manual) shows up in three places:
 
 - **Issues** — an issue titled `Daily digest failed`, assigned to you (in an
-  organization repository it has no assignee). It holds only a link to the run and
+  organization repository it has no assignee, so only people watching the repository
+  are notified). It holds only a link to the run and
   what to do next, never error text, settings or chat names. While it stays open,
   further failures are added to it as comments; once you close it, the next failure
   opens a new one. **Issues must be enabled** (Settings → General → Features).

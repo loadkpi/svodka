@@ -144,7 +144,10 @@ func TestRunTelegramFailures(t *testing.T) {
 	tests := []struct {
 		name string
 		tg   *fakeTG
-		want []string
+		// Zero (the default) unless the case is about the timeout: a short one
+		// would race with the fake's instant sign-in.
+		loginTimeout time.Duration
+		want         []string
 	}{
 		{name: "not authorized", tg: &fakeTG{},
 			want: []string{"no authorized Telegram session\n       fix: run `go run ./api/cmd/login`"}},
@@ -154,14 +157,14 @@ func TestRunTelegramFailures(t *testing.T) {
 			want: []string{"AUTH_KEY_DUPLICATED", "fix: run `go run ./api/cmd/login`"}},
 		{name: "network", tg: &fakeTG{runErr: errors.New("dial failed")},
 			want: []string{"dial failed\n       fix: check SVODKA_TELEGRAM_API_ID"}},
-		{name: "hangs", tg: &fakeTG{hang: true},
+		{name: "hangs", tg: &fakeTG{hang: true}, loginTimeout: 10 * time.Millisecond,
 			want: []string{"[FAIL] telegram: timed out"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			checker := &fakeLLM{}
 			out, err := runDoctor(t, Deps{Cfg: testConfig(), Telegram: tt.tg, LLM: checker,
-				LoginTimeout: 10 * time.Millisecond})
+				LoginTimeout: tt.loginTimeout})
 			if err == nil || !checker.called {
 				t.Errorf("got err %v, llm checked %v, want an error and a checked llm", err, checker.called)
 			}
@@ -173,8 +176,8 @@ func TestRunTelegramFailures(t *testing.T) {
 // The sign-in deadline must not cut the chat checks that follow it on the same
 // connection, while each of those has a deadline of its own.
 func TestRunTimeouts(t *testing.T) {
-	tg := &fakeTG{authorized: true, delay: 30 * time.Millisecond}
-	out, err := runDoctor(t, Deps{Cfg: testConfig(), Telegram: tg, LoginTimeout: 10 * time.Millisecond})
+	tg := &fakeTG{authorized: true, delay: 300 * time.Millisecond}
+	out, err := runDoctor(t, Deps{Cfg: testConfig(), Telegram: tg, LoginTimeout: 250 * time.Millisecond})
 	if err != nil {
 		t.Errorf("got %v, want chats to outlive the login timeout; report:\n%s", err, out)
 	}

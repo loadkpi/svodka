@@ -28,12 +28,12 @@ func NewClaude(apiKey string, opts ...option.RequestOption) *Claude {
 // model's metadata, which costs nothing (ADR-23).
 func (c *Claude) Check(ctx context.Context, model string) error {
 	_, err := c.client.Models.Get(ctx, model, anthropic.ModelGetParams{})
+	if err == nil {
+		return nil
+	}
 	var apiErr *anthropic.Error
 	if !errors.As(err, &apiErr) {
-		if err != nil {
-			return fmt.Errorf("claude check: %w", err)
-		}
-		return nil
+		return fmt.Errorf("claude check: %w", err)
 	}
 	if apiErr.StatusCode == http.StatusNotFound {
 		return ErrModelNotFound

@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Shared with the digest job: one Telegram session used from two runs at once
-    # gets AUTH_KEY_DUPLICATED, which invalidates it for good.
+    # gets AUTH_KEY_DUPLICATED, which invalidates it for good. Only one run waits
+    # in the group: do not start Doctor twice while a digest is waiting.
     concurrency:
       group: telegram-session
       cancel-in-progress: false

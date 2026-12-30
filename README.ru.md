@@ -81,13 +81,14 @@ go run ./api/cmd/doctor --config config.local.yml    # или другой фа�
 
 Не запускайте его локально, пока идёт прогон по расписанию: сессия Telegram,
 используемая из двух мест одновременно, аннулируется (`AUTH_KEY_DUPLICATED`). В Actions
-эти два workflow ждут друг друга.
+эти два workflow идут по очереди, но ждать может только один запуск: если запустить Doctor
+ещё раз, пока ждёт сводка, она будет отменена.
 
 | Проверяется | Не проверяется |
 |---|---|
-| `config.yml` и обязательные секреты | |
-| сессия Telegram | |
-| каждый чат-источник находится и его история читается | |
+| `config.yml` и обязательные секреты | — |
+| сессия Telegram | — |
+| каждый чат-источник находится и его история читается | — |
 | каждый целевой чат находится | есть ли у вас право **писать** в него |
 | ключ LLM; с `anthropic` — ещё и модель | с `openrouter`: имя модели и баланс аккаунта (только собственный кредитный лимит ключа) |
 
@@ -100,7 +101,7 @@ go run ./api/cmd/doctor --config config.local.yml    # или другой фа�
 [ok] telegram: signed in
 [ok] source_chats[0]
 [FAIL] source_chats[1]: cannot open the chat (USERNAME_NOT_OCCUPIED)
-       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported
+       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported; if all that is right, run doctor again
 [ok] target_chat (posting rights not checked)
 [ok] llm: anthropic key and model accepted
 
@@ -116,7 +117,7 @@ failed checks: 1
 |---|---|---|
 | `source_chats` | — (обязательно) | Чаты для чтения: `@username`, ссылка `t.me/<name>` или числовой id для приватных чатов без юзернейма. |
 | `target_chat` | `"me"` | Куда публиковать. `"me"` = ваши Saved Messages (безопасный предпросмотр); `"@group"` = группа/канал (боевой режим). |
-| `window_hours` | `24` | На сколько часов назад читать; должно быть больше 0 (`0` в файле означает значение по умолчанию). |
+| `window_hours` | `24` | На сколько часов назад читать. `0` в файле означает значение по умолчанию, `--window-hours 0` — ошибка. |
 | `output_lang` | `"ru"` | Язык дайджеста (ISO 639-1, напр. `ru`, `en`). |
 | `timezone` | `"UTC"` | IANA-таймзона для времени в дайджесте (в примере — `Europe/Belgrade`). Проверяется при старте: неизвестное имя останавливает запуск до подключения к Telegram. |
 | `llm_provider` | `"anthropic"` | LLM-бэкенд: `anthropic` (прямой API, дефолт) или `openrouter` (один ключ — сотни моделей через OpenAI-совместимый API OpenRouter; нужен секрет `SVODKA_OPENROUTER_KEY`). |
@@ -232,7 +233,8 @@ SVODKA_OPENROUTER_KEY=... go run ./api/cmd/eval run \
 Упавший прогон **Daily digest** (по расписанию или ручной) виден в трёх местах:
 
 - **Issues** — issue с заголовком `Daily digest failed`, назначенная на вас (в
-  репозитории организации — без исполнителя). В ней только ссылка на запуск и
+  репозитории организации — без исполнителя, уведомление придёт только тем, кто следит
+  за репозиторием). В ней только ссылка на запуск и
   инструкция: ни текста ошибки, ни настроек, ни названий чатов. Пока она открыта,
   повторные сбои добавляются комментариями в неё же; после закрытия следующий сбой
   заведёт новую. **Issues должны быть включены** (Settings → General → Features).
