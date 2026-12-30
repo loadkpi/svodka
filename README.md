@@ -181,6 +181,34 @@ The job runs daily at **06:00 UTC** by default. Edit the `cron` line in
 - Runner IPs change between runs, so Telegram may occasionally show a **"new login"**
   notification; your existing session keeps working.
 
+## If a run fails
+
+A failed run of **Daily digest** (scheduled or manual) shows up in three places:
+
+- **Issues** — an issue titled `Daily digest failed`, assigned to you (in an
+  organization repository it has no assignee). It holds only a link to the run and
+  what to do next, never error text, settings or chat names. While it stays open,
+  further failures are added to it as comments; once you close it, the next failure
+  opens a new one. **Issues must be enabled** (Settings → General → Features).
+- **Actions** tab — the run and its log.
+- GitHub's own notification email about the failed workflow, if your notification
+  settings allow it.
+
+Open the run log first. A dead Telegram session shows up as `no authorized Telegram
+session`, `AUTH_KEY_UNREGISTERED`, `AUTH_KEY_DUPLICATED` or `SESSION_REVOKED`. To
+refresh it, sign in again as in [step 3](#steps): open a Codespace and run
+
+```sh
+export SVODKA_TELEGRAM_API_ID=<api_id>
+export SVODKA_TELEGRAM_API_HASH=<api_hash>
+go run ./api/cmd/login
+```
+
+If login does not store the `SVODKA_TELEGRAM_SESSION` secret itself, paste the printed
+string into it. Then run **Actions → Daily digest → Run workflow** and close the
+issue once the run is green. `AUTH_KEY_DUPLICATED` means the session was used from two
+places at once: don't run it locally while the workflow is running.
+
 ## Updating from the template
 
 A repository created from a template has **no link** to it, so there's no
@@ -223,6 +251,9 @@ git push
   new secret lines to the `Run digest` step's `env:` (e.g.
   `SVODKA_OPENROUTER_KEY` appeared this way) — without them a newly configured
   provider can't see its key.
+- **If you keep your own `daily.yml`, bring over two things by hand:** the
+  `report-failure` job (opens an issue when a run fails) and the `concurrency`
+  block of the `digest` job.
 - Re-run the acceptance gate after merging (`make build && make vet && make test`)
   and trigger **Run workflow** with `target_chat: "me"` to confirm the update works
   before the next scheduled run.

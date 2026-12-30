@@ -252,16 +252,18 @@ conf v3.12.0 оставляет `*T` = `nil`, если не передан, и �
 - [x] M13.3 Формат под Telegram — голый URL (автолинк), без markdown (`formatRules`).
 - [x] M13.4 Тесты: чистая `linkFor`, serialize-с-бэклинками, флаг конфига. README. Гейт зелёный.
 
-## M14 — Видимость сбоев cron  `[ ]` → ADR-16
+## M14 — Видимость сбоев cron  `[x]` → ADR-16
 
-Пересматривает «уведомления вне scope» из ADR-12. Развилка/ADR-16: дефолтные email-фейлы
-GitHub (документировать, 0 кода) vs активный «при ошибке → строка в `target`/me» (нужен
-доступ в failure-ветке) vs оба.
+Пересматривает «уведомления вне scope» из ADR-12. Выбрано: GitHub issue в этом же репо из
+отдельного job; в Telegram ничего не шлём (при мёртвой сессии это не сработало бы).
 
-- [ ] M14.1 Решение объёма (ADR-16): док vs telegram-on-error vs оба.
-- [ ] M14.2 (если telegram) on-failure шаг: краткая ошибка БЕЗ секретов/контента (реюз `Send`).
-- [ ] M14.3 README (EN+RU): «если прогон упал» — где смотреть, как чинить протухшую session.
-- [ ] M14.4 `build/vet` зелёные.
+- [x] M14.1 Решение объёма (ADR-16): письма GitHub vs telegram-on-error vs issue → issue.
+- [x] M14.2 `daily.yml`: job `report-failure` (только `issues: write`): открывает issue или
+  комментирует открытую; `concurrency: telegram-session` у `digest`. Тест
+  `api/cmd/svodka/workflow_test.go`. Сделано 2026-12-30.
+- [x] M14.3 README (EN+RU): «если запуск упал» — где смотреть, как обновить сессию.
+- [x] M14.4 Гейт зелёный (build/vet/test/gofmt/golangci-lint/actionlint). Живая проверка —
+  `docs/manual_checks.md`.
 
 ## M15 — Режим «календарный день»  `[ ]` → ADR-17 (вбирает идею `until`)
 

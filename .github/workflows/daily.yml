@@ -12,6 +12,9 @@
 # Non-secret settings (chats, target, timezone, ...) live in config.yml,
 # which you edit directly in the web UI.
 #
+# A failed run opens a GitHub issue in this repository, or comments on the one
+# already open (job `report-failure`; Issues must be enabled).
+#
 # Note: a scheduled workflow is disabled after 60 days without repo activity,
 # and runner IPs change between runs, so Telegram may show a "new login".
 name: Daily digest
@@ -21,7 +24,7 @@ on:
     - cron: "0 6 * * *" # 06:00 UTC (GitHub cron is UTC; recalc from your tz)
   workflow_dispatch:
 
-# Least privilege: the job only needs to read the checked-out repository.
+# Least privilege: by default a job only reads the checked-out repository.
 permissions:
   contents: read
 
@@ -34,6 +37,11 @@ jobs:
     if: ${{ !github.event.repository.is_template }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Two runs using one Telegram session at once get AUTH_KEY_DUPLICATED,
+    # which invalidates the session for good: queue them instead.
+    concurrency:
+      group: telegram-session
+      cancel-in-progress: false
     env:
       HAS_SECRETS: ${{ secrets.SVODKA_TELEGRAM_API_ID != '' }}
     steps:
@@ -54,3 +62,58 @@ jobs:
           SVODKA_ANTHROPIC_KEY: ${{ secrets.SVODKA_ANTHROPIC_KEY }}
           SVODKA_OPENROUTER_KEY: ${{ secrets.SVODKA_OPENROUTER_KEY }}
         run: go run ./api/cmd/svodka
+
+  # A separate job, so the token that can write issues is never visible to the
+  # code of `digest`, and the report survives a timeout or a lost runner (ADR-16).
+  report-failure:
+    needs: digest
+    # A job timeout may surface as "cancelled". Manual cancels of manual runs
+    # are left alone.
+    if: ${{ always() && (needs.digest.result == 'failure' || (needs.digest.result == 'cancelled' && github.event_name == 'schedule')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          README_URL: ${{ github.server_url }}/${{ github.repository }}/blob/HEAD/README.md#if-a-run-fails
+        # The issue carries no error text, config values or chat names (NFR-2).
+        run: |
+          title="Daily digest failed"
+          # Only the bot's own issue counts: anyone may open one with this title.
+          # `gh issue list --author/--app` is unreliable without --search.
+          number=$(gh issue list --state open --limit 1000 --json number,title,author \
+            --jq '[.[]|select(.title=="Daily digest failed" and .author.login=="app/github-actions")][0].number // empty')
+
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "Another run failed: $RUN_URL"
+            exit 0
+          fi
+
+          body=$(cat <<EOF
+          The daily digest run failed: $RUN_URL
+
+          1. Open the run log and find the failed step.
+          2. A dead Telegram session shows up as "no authorized Telegram session", AUTH_KEY_UNREGISTERED, AUTH_KEY_DUPLICATED or SESSION_REVOKED. To refresh it, open a Codespace and run:
+
+                 export SVODKA_TELEGRAM_API_ID=<api_id>
+                 export SVODKA_TELEGRAM_API_HASH=<api_hash>
+                 go run ./api/cmd/login
+
+          3. Re-run: Actions -> Daily digest -> Run workflow.
+          4. Close this issue once a run is green. While it stays open, further failures are added here as comments.
+
+          More: $README_URL
+          EOF
+          )
+
+          # Assigning the owner is what gets them notified. An organization
+          # cannot be an assignee, hence the retry without one.
+          gh issue create --title "$title" --body "$body" --assignee "$OWNER" ||
+            gh issue create --title "$title" --body "$body"
