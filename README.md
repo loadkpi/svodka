@@ -186,7 +186,8 @@ The job runs daily at **06:00 UTC** by default. Edit the `cron` line in
 A failed run of **Daily digest** (scheduled or manual) shows up in three places:
 
 - **Issues** — an issue titled `Daily digest failed`, assigned to you (in an
-  organization repository it has no assignee). It holds only a link to the run and
+  organization repository it has no assignee, so only people watching the repository
+  are notified). It holds only a link to the run and
   what to do next, never error text, settings or chat names. While it stays open,
   further failures are added to it as comments; once you close it, the next failure
   opens a new one. **Issues must be enabled** (Settings → General → Features).
