@@ -379,3 +379,23 @@ func TestLoadSettings_ErrorsOmitValues(t *testing.T) {
 		})
 	}
 }
+
+func TestProblems(t *testing.T) {
+	cfg := &Config{Settings: Settings{LLMProvider: "nope", Timezone: "Nowhere/City", WindowHours: -1}}
+	var got []string
+	for _, err := range cfg.problems() {
+		got = append(got, err.Error())
+	}
+	wants := []string{"no Telegram session", "llm_provider", "source_chats", "window_hours", "timezone"}
+	if len(got) != len(wants) {
+		t.Fatalf("got %d problems %q, want %d", len(got), got, len(wants))
+	}
+	for i, want := range wants {
+		if !strings.Contains(got[i], want) {
+			t.Errorf("problem %d: got %q, want it to mention %q", i, got[i], want)
+		}
+	}
+	if err := cfg.validate(); err == nil || err.Error() != got[0] {
+		t.Errorf("validate: got %v, want the first problem", err)
+	}
+}

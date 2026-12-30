@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -20,11 +21,41 @@ type OpenRouter struct {
 }
 
 // NewOpenRouter builds an OpenRouter provider with the given API key.
-func NewOpenRouter(apiKey string) *OpenRouter {
-	return &OpenRouter{client: openai.NewClient(
+// Extra SDK options are applied last (tests point the client at a local server).
+func NewOpenRouter(apiKey string, opts ...option.RequestOption) *OpenRouter {
+	opts = append([]option.RequestOption{
 		option.WithAPIKey(apiKey),
 		option.WithBaseURL(openRouterBaseURL),
-	)}
+	}, opts...)
+	return &OpenRouter{client: openai.NewClient(opts...)}
+}
+
+// Check verifies the key and that its credit limit, if it has one, is not used
+// up. It reads OpenRouter's key endpoint, which costs nothing (ADR-23). The
+// model is not checked, and neither is the account balance: the endpoint knows
+// nothing about either. Its `label` field may echo part of the key, so only the
+// remaining limit is decoded.
+func (o *OpenRouter) Check(ctx context.Context, _ string) error {
+	var body []byte
+	if err := o.client.Get(ctx, "key", nil, &body); err != nil {
+		var apiErr *openai.Error
+		if errors.As(err, &apiErr) {
+			return statusError(apiErr.StatusCode)
+		}
+		return fmt.Errorf("openrouter check: %w", err)
+	}
+	var key struct {
+		Data struct {
+			LimitRemaining *float64 `json:"limit_remaining"` // null = no limit
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &key); err != nil {
+		return fmt.Errorf("openrouter check: decoding response: %w", err)
+	}
+	if left := key.Data.LimitRemaining; left != nil && *left <= 0 {
+		return ErrKeyLimitExhausted
+	}
+	return nil
 }
 
 // Summarize sends one chat completion request and returns the response text

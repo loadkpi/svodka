@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -16,9 +17,28 @@ type Claude struct {
 	client anthropic.Client
 }
 
-// NewClaude builds a Claude provider with the given API key.
-func NewClaude(apiKey string) *Claude {
-	return &Claude{client: anthropic.NewClient(option.WithAPIKey(apiKey))}
+// NewClaude builds a Claude provider with the given API key. Extra SDK options
+// are applied last (tests point the client at a local server).
+func NewClaude(apiKey string, opts ...option.RequestOption) *Claude {
+	opts = append([]option.RequestOption{option.WithAPIKey(apiKey)}, opts...)
+	return &Claude{client: anthropic.NewClient(opts...)}
+}
+
+// Check verifies that the API accepts the key and knows the model. It reads the
+// model's metadata, which costs nothing (ADR-23).
+func (c *Claude) Check(ctx context.Context, model string) error {
+	_, err := c.client.Models.Get(ctx, model, anthropic.ModelGetParams{})
+	var apiErr *anthropic.Error
+	if !errors.As(err, &apiErr) {
+		if err != nil {
+			return fmt.Errorf("claude check: %w", err)
+		}
+		return nil
+	}
+	if apiErr.StatusCode == http.StatusNotFound {
+		return ErrModelNotFound
+	}
+	return statusError(apiErr.StatusCode)
 }
 
 // Summarize sends one request and returns the concatenated text output plus

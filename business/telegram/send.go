@@ -22,7 +22,7 @@ func Send(ctx context.Context, api *tg.Client, r *Resolver, target, text string)
 	sender := message.NewSender(api)
 
 	to := sender.Self()
-	if !isSelf(target) {
+	if !IsSelf(target) {
 		p, err := r.Resolve(ctx, target)
 		if err != nil {
 			return fmt.Errorf("resolve target %q: %w", target, err)
@@ -38,8 +38,8 @@ func Send(ctx context.Context, api *tg.Client, r *Resolver, target, text string)
 	return nil
 }
 
-// isSelf reports whether target means the account's own Saved Messages.
-func isSelf(target string) bool {
+// IsSelf reports whether target means the account's own Saved Messages.
+func IsSelf(target string) bool {
 	return strings.EqualFold(strings.TrimSpace(target), "me")
 }
 
