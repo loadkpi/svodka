@@ -411,7 +411,9 @@ func (c *Config) validateLLM() error {
 			return errors.New(`model is required in config.yml when llm_provider is "openrouter" (format "vendor/model", e.g. "openai/gpt-5")`)
 		}
 	default:
-		return fmt.Errorf(`llm_provider must be "anthropic" or "openrouter", got %q`, c.LLMProvider)
+		// The value stays out of the error: it may be a chat ref or a key pasted
+		// into the wrong field, and Actions logs are public (ADR-22).
+		return errors.New(`llm_provider must be "anthropic" or "openrouter"`)
 	}
 	return nil
 }
