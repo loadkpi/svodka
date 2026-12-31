@@ -97,10 +97,12 @@ type Overrides struct {
 
 // Location loads the configured timezone. It is the only place that does, so
 // the startup check and the run cannot disagree on what a valid name is.
+// The error omits the value, and the time.LoadLocation error that repeats it:
+// a chat ref pasted into the wrong key must not reach public logs (ADR-22).
 func (s Settings) Location() (*time.Location, error) {
 	loc, err := time.LoadLocation(s.Timezone)
 	if err != nil {
-		return nil, fmt.Errorf(`invalid timezone %q: use an IANA name such as "Europe/Belgrade" or "UTC": %w`, s.Timezone, err)
+		return nil, errors.New(`invalid timezone: use an IANA name such as "Europe/Belgrade" or "UTC"`)
 	}
 	return loc, nil
 }

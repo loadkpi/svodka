@@ -27,8 +27,8 @@
 
 - [ ] `go run ./api/cmd/svodka --window-hours 0` — ошибка про `window_hours` сразу, без
   подключения к Telegram.
-- [ ] `go run ./api/cmd/svodka --timezone Nowhere/City` — ошибка называет значение и
-  предлагает IANA-имя, тоже без подключения.
+- [ ] `go run ./api/cmd/svodka --timezone Nowhere/City` — ошибка называет поле `timezone`
+  и предлагает IANA-имя (значение не печатается), тоже без подключения.
 - [ ] `go run ./api/cmd/login` при экспортированной старой (или мусорной)
   `SVODKA_TELEGRAM_SESSION` спрашивает номер телефона. Внимание: успешный вход создаёт
   новую сессию и перезаписывает секрет, если `gh` имеет на это право.

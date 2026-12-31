@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -15,29 +16,46 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// workflow holds the parts of a workflow the tests look at. Owners of private
+// copies edit daily.yml, and GitHub accepts several YAML forms for the same key,
+// so jobs stay raw until needed and polymorphic keys are decoded as any.
 type workflow struct {
-	Permissions map[string]string      `yaml:"permissions"`
-	Jobs        map[string]workflowJob `yaml:"jobs"`
+	Permissions any                  `yaml:"permissions"`
+	Jobs        map[string]yaml.Node `yaml:"jobs"`
 }
 
-type workflowJob struct {
-	Needs       string            `yaml:"needs"`
-	If          string            `yaml:"if"`
-	Permissions map[string]string `yaml:"permissions"`
-	Concurrency struct {
-		Group            string `yaml:"group"`
-		CancelInProgress bool   `yaml:"cancel-in-progress"`
-	} `yaml:"concurrency"`
-	Steps []struct {
+type reportJob struct {
+	Needs       any    `yaml:"needs"`
+	If          string `yaml:"if"`
+	Permissions any    `yaml:"permissions"`
+	Steps       []struct {
 		Shell string            `yaml:"shell"`
 		Env   map[string]string `yaml:"env"`
 		Run   string            `yaml:"run"`
 	} `yaml:"steps"`
 }
 
+// parseWorkflow parses a workflow and its report-failure job; the job is nil
+// when the workflow has none.
+func parseWorkflow(raw []byte) (workflow, *reportJob, error) {
+	var wf workflow
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		return workflow{}, nil, err
+	}
+	node, ok := wf.Jobs["report-failure"]
+	if !ok {
+		return wf, nil, nil
+	}
+	var report reportJob
+	if err := node.Decode(&report); err != nil {
+		return workflow{}, nil, fmt.Errorf("job report-failure: %w", err)
+	}
+	return wf, &report, nil
+}
+
 // loadWorkflow parses the daily workflow. Owners of private copies may keep their
 // own daily.yml without the report job, so its absence skips rather than fails.
-func loadWorkflow(t *testing.T) (workflow, workflowJob) {
+func loadWorkflow(t *testing.T) (workflow, reportJob) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "daily.yml"))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -46,34 +64,58 @@ func loadWorkflow(t *testing.T) (workflow, workflowJob) {
 	if err != nil {
 		t.Fatalf("read workflow: %v", err)
 	}
-	var wf workflow
-	if err := yaml.Unmarshal(raw, &wf); err != nil {
+	wf, report, err := parseWorkflow(raw)
+	if err != nil {
 		t.Fatalf("parse workflow: %v", err)
 	}
-	report, ok := wf.Jobs["report-failure"]
-	if !ok {
+	if report == nil {
 		t.Skip("daily.yml has no report-failure job")
 	}
-	return wf, report
+	return wf, *report
 }
 
-func TestWorkflowReportJob(t *testing.T) {
-	wf, report := loadWorkflow(t)
-
-	if got := wf.Permissions["issues"]; got == "write" {
-		t.Errorf("top-level issues permission: got %q, want none", got)
+// grantsIssuesWrite reports whether a permissions value, either a mapping or a
+// shorthand such as write-all, lets the token write issues.
+func grantsIssuesWrite(permissions any) bool {
+	if m, ok := permissions.(map[string]any); ok {
+		return m["issues"] == "write"
 	}
-	for name, job := range wf.Jobs {
-		if name != "report-failure" && job.Permissions["issues"] == "write" {
-			t.Errorf("job %s: got issues: write, want only report-failure to have it", name)
+	return permissions == "write-all"
+}
+
+// reportJobProblems returns what is wrong with the failure report setup.
+func reportJobProblems(wf workflow, report reportJob) []string {
+	var problems []string
+	addf := func(format string, args ...any) {
+		problems = append(problems, fmt.Sprintf(format, args...))
+	}
+
+	if grantsIssuesWrite(wf.Permissions) {
+		addf("top-level permissions: got %v, want no issues: write", wf.Permissions)
+	}
+	var digestConcurrency any
+	for name, node := range wf.Jobs {
+		var job struct {
+			Permissions any `yaml:"permissions"`
+			Concurrency any `yaml:"concurrency"`
+		}
+		if err := node.Decode(&job); err != nil {
+			addf("job %s: %v", name, err)
+			continue
+		}
+		if name != "report-failure" && grantsIssuesWrite(job.Permissions) {
+			addf("job %s: got issues: write, want only report-failure to have it", name)
+		}
+		if name == "digest" {
+			digestConcurrency = job.Concurrency
 		}
 	}
-	if len(report.Permissions) != 1 || report.Permissions["issues"] != "write" {
-		t.Errorf("report-failure permissions: got %v, want exactly issues: write", report.Permissions)
+	if m, ok := report.Permissions.(map[string]any); !ok || len(m) != 1 || m["issues"] != "write" {
+		addf("report-failure permissions: got %v, want exactly issues: write", report.Permissions)
 	}
 
-	if report.Needs != "digest" {
-		t.Errorf("needs: got %q, want digest", report.Needs)
+	if list, ok := report.Needs.([]any); report.Needs != "digest" && (!ok || len(list) != 1 || list[0] != "digest") {
+		addf("needs: got %v, want digest", report.Needs)
 	}
 	for _, want := range []string{
 		"always()",
@@ -81,13 +123,87 @@ func TestWorkflowReportJob(t *testing.T) {
 		"needs.digest.result == 'cancelled' && github.event_name == 'schedule'",
 	} {
 		if !strings.Contains(report.If, want) {
-			t.Errorf("if: got %q, want it to contain %q", report.If, want)
+			addf("if: got %q, want it to contain %q", report.If, want)
 		}
 	}
 
-	c := wf.Jobs["digest"].Concurrency
-	if c.Group != "telegram-session" || c.CancelInProgress {
-		t.Errorf("digest concurrency: got %+v, want group telegram-session without cancel", c)
+	// The string form names the group and leaves cancel-in-progress off.
+	group, cancel := digestConcurrency, any(nil)
+	if m, ok := digestConcurrency.(map[string]any); ok {
+		group, cancel = m["group"], m["cancel-in-progress"]
+	}
+	if group != "telegram-session" || (cancel != nil && cancel != false) {
+		addf("digest concurrency: got %v, want group telegram-session without cancel", digestConcurrency)
+	}
+	return problems
+}
+
+func TestWorkflowReportJob(t *testing.T) {
+	wf, report := loadWorkflow(t)
+	for _, p := range reportJobProblems(wf, report) {
+		t.Error(p)
+	}
+}
+
+func TestWorkflowForms(t *testing.T) {
+	const report = `
+  report-failure:
+    needs: [digest]
+    if: always() && (needs.digest.result == 'failure' || (needs.digest.result == 'cancelled' && github.event_name == 'schedule'))
+    permissions:
+      issues: write
+`
+	// An owner's own job, using forms the template does not.
+	const extra = `
+  notify:
+    needs: [digest, lint]
+    permissions: read-all
+    concurrency: notify
+    if: false
+`
+	const digest = `
+jobs:
+  digest:
+    concurrency: telegram-session
+`
+	tests := []struct {
+		name       string
+		yaml       string
+		wantReport bool
+		want       string // substring of the only problem; "" for none
+	}{
+		{name: "no report job", yaml: "permissions: read-all" + digest + extra},
+		{name: "other forms", yaml: "permissions: read-all" + digest + extra + report, wantReport: true},
+		{name: "top-level issues write", yaml: "permissions:\n  issues: write" + digest + report,
+			wantReport: true, want: "top-level permissions"},
+		{name: "top-level write-all", yaml: "permissions: write-all" + digest + report,
+			wantReport: true, want: "top-level permissions"},
+		{name: "job issues write", yaml: digest + "  other:\n    permissions:\n      issues: write\n" + report,
+			wantReport: true, want: "job other"},
+		{name: "job write-all", yaml: digest + "  other:\n    permissions: write-all\n" + report,
+			wantReport: true, want: "job other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wf, job, err := parseWorkflow([]byte(tt.yaml))
+			if err != nil {
+				t.Fatalf("parse workflow: %v", err)
+			}
+			if (job != nil) != tt.wantReport {
+				t.Fatalf("report job: got %v, want present %v", job, tt.wantReport)
+			}
+			if job == nil {
+				return
+			}
+			got := reportJobProblems(wf, *job)
+			if tt.want == "" {
+				if len(got) != 0 {
+					t.Errorf("problems: got %q, want none", got)
+				}
+			} else if len(got) != 1 || !strings.Contains(got[0], tt.want) {
+				t.Errorf("problems: got %q, want one about %q", got, tt.want)
+			}
+		})
 	}
 }
 
