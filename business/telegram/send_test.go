@@ -64,13 +64,13 @@ func TestSplitMessageMultibyte(t *testing.T) {
 
 func TestIsSelf(t *testing.T) {
 	for _, s := range []string{"me", "ME", " me ", "Me"} {
-		if !isSelf(s) {
-			t.Errorf("isSelf(%q) = false, want true", s)
+		if !IsSelf(s) {
+			t.Errorf("IsSelf(%q) = false, want true", s)
 		}
 	}
 	for _, s := range []string{"@me", "meme", "@group", ""} {
-		if isSelf(s) {
-			t.Errorf("isSelf(%q) = true, want false", s)
+		if IsSelf(s) {
+			t.Errorf("IsSelf(%q) = true, want false", s)
 		}
 	}
 }

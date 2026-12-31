@@ -181,6 +181,18 @@ func LoadForCapture() (*Config, error) {
 	return cfg, nil
 }
 
+// LoadForCheck is Load for the doctor command: it returns every validation
+// problem at once, together with the config, so that whatever can still be
+// checked is checked (ADR-23). The config is nil when the environment, flags or
+// config.yml cannot be parsed at all; the only error then may be ErrHelp.
+func LoadForCheck() (*Config, []error) {
+	cfg, err := load()
+	if err != nil {
+		return nil, []error{err}
+	}
+	return cfg, cfg.problems()
+}
+
 // load parses secrets and CLI overrides from env/flags, content settings from
 // config.yml, applies defaults to unset settings, then overrides on top. It
 // does not validate the result: callers pick which validation applies to
@@ -348,26 +360,30 @@ func (s Settings) EffectiveRoutes() []Route {
 	return out
 }
 
-// validate runs every check required for the svodka job, in the same order
-// the checks used to run before being split out (so error precedence, and
-// therefore which message a given invalid config surfaces, is unchanged).
+// validate runs every check required for the svodka job and returns the first
+// problem in the order problems lists them.
 func (c *Config) validate() error {
-	if err := c.validateTelegram(); err != nil {
-		return err
-	}
-	if err := c.validateLLM(); err != nil {
-		return err
-	}
-	if err := c.validateRoutes(); err != nil {
-		return err
-	}
-	if err := c.validateWindow(); err != nil {
-		return err
-	}
-	if err := c.validateTimezone(); err != nil {
-		return err
+	if errs := c.problems(); len(errs) > 0 {
+		return errs[0]
 	}
 	return nil
+}
+
+// problems runs every validator on its own and returns all failures.
+func (c *Config) problems() []error {
+	var errs []error
+	for _, check := range []func() error{
+		c.validateTelegram,
+		c.validateLLM,
+		c.validateRoutes,
+		c.validateWindow,
+		c.validateTimezone,
+	} {
+		if err := check(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errs
 }
 
 // validateTelegram requires a Telegram session. Needed by every command that

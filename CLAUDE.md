@@ -14,11 +14,12 @@ GitHub *template*; users deploy by creating a private repo from it.
 ## Commands
 
 ```sh
-make build        # builds bin/svodka and bin/login
+make build        # builds bin/svodka, bin/login, bin/eval and bin/doctor
 make vet          # go vet ./...
 make test         # go test ./...
 make run          # go run ./api/cmd/svodka
 make login        # go run ./api/cmd/login (interactive Telegram sign-in)
+make doctor       # go run ./api/cmd/doctor (check the setup, sends nothing)
 
 go test -run TestName ./business/digest/   # single test
 gofmt -l .                                  # list unformatted files (must be empty)
@@ -56,6 +57,8 @@ logic didn't warrant three levels.)
 - `api/cmd/login` — one-time interactive sign-in. Produces a base64 session and stores it
   as the `SVODKA_TELEGRAM_SESSION` GitHub secret (via `gh secret set`, with a manual print
   fallback).
+- `api/cmd/doctor` + `app/doctor` — preflight check (config, sign-in, every chat of every
+  route, LLM key); read-only, names chats by position only (ADR-23).
 - `app/summarize` — the thin use-case orchestrator. Runs steps 3–5: resolve+fetch each
   chat → `digest.Build` → `telegram.Send`. Tolerant of a single chat failing (warn+skip);
   hard-fails on all-chats-failed, LLM error, or Send error. Empty digest = success, no send.
@@ -104,9 +107,9 @@ dependencies (interfaces, `io.Reader`) to keep cores testable.
 
 - **Comments in code/config/.gitignore are in English; the `docs/` are in Russian.**
 - `docs/architecture.md` is the **design source of truth** — every non-trivial decision is
-  an ADR (ADR-1 … ADR-22). `docs/plan.md` is the **status source of truth** — milestones
-  M0–M6, M8–M14, M20.1/.2, M21, M23, M25–M28 and M30 are done; M7 and M22 are partial (owner-side
-  checks); M15–M19 and M24 are planned. Update both when you make decisions.
+  an ADR (ADR-1 … ADR-23). `docs/plan.md` is the **status source of truth** — milestones
+  M0–M6, M8–M14, M19, M20.1/.2, M21, M23, M25–M28 and M30 are done; M7 and M22 are partial (owner-side
+  checks); M15–M18 and M24 are planned. Update both when you make decisions.
 - Working rhythm: for a new milestone, settle the design fork **before writing code** (the
   `adr-scout` read-only agent produces a decision brief; record the choice as an ADR), then
   implement in the main thread, then run `/green`.

@@ -29,6 +29,7 @@ config.*.yml
 bin/
 /svodka
 /login
+/doctor
 
 # Go housekeeping
 vendor/

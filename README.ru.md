@@ -57,12 +57,56 @@ svodka заходит в Telegram **под вами** (юзербот на MTPro
    Codespace — экспортируйте его и там.
 5. **Отредактируйте `config.yml`** (можно прямо в web-UI): перечислите `source_chats`
    и пока оставьте `target_chat: "me"`. См. раздел «Настройка» ниже.
-6. **Проверьте.** Откройте вкладку **Actions**, включите workflows если попросят,
+6. **Проверьте настройку до первого запуска.** Вкладка **Actions** (включите
+   workflows, если попросят) → **Doctor** → **Run workflow**. Зелёный прогон значит, что
+   конфиг, сессия Telegram, все чаты и ключ LLM в порядке; ничего не отправляется. См.
+   [Проверка перед первым запуском](#проверка-перед-первым-запуском).
+7. **Тестовый прогон.** Откройте вкладку **Actions**,
    выберите **Daily digest** → **Run workflow**. При `target_chat: "me"` дайджест
    придёт в ваши **Saved Messages**. Убедитесь, что логи прогона чистые (только
    метрики — без содержимого сообщений и секретов).
-7. **Боевой режим.** Поменяйте `target_chat` на группу/канал, куда можете писать. При
+8. **Боевой режим.** Поменяйте `target_chat` на группу/канал, куда можете писать. При
    желании поправьте расписание — см. раздел «Расписание».
+
+### Проверка перед первым запуском
+
+`doctor` проверяет настройку, ничего не отправляя. Запускайте из вкладки **Actions**
+(**Doctor** → **Run workflow**) — секрет нельзя прочитать обратно, поэтому сессия обычно
+есть только там — или локально с теми же переменными `SVODKA_`, что и у задачи:
+
+```sh
+make doctor                                          # берёт config.yml
+go run ./api/cmd/doctor --config config.local.yml    # или другой файл
+```
+
+Не запускайте его локально, пока идёт прогон по расписанию: сессия Telegram,
+используемая из двух мест одновременно, аннулируется (`AUTH_KEY_DUPLICATED`). В Actions
+эти два workflow идут по очереди, но ждать может только один запуск: если запустить Doctor
+ещё раз, пока ждёт сводка, она будет отменена.
+
+| Проверяется | Не проверяется |
+|---|---|
+| `config.yml` и обязательные секреты | — |
+| сессия Telegram | — |
+| каждый чат-источник находится и его история читается | — |
+| каждый целевой чат находится | есть ли у вас право **писать** в него |
+| ключ LLM; с `anthropic` — ещё и модель | с `openrouter`: имя модели и баланс аккаунта (только собственный кредитный лимит ключа) |
+
+Чаты называются по позиции, а не по имени, и счёт идёт с **0**: `source_chats[1]` —
+второй чат списка, `routes[0].target_chat` — получатель первого маршрута. Проваленная
+проверка делает прогон красным, например:
+
+```
+[ok] config
+[ok] telegram: signed in
+[ok] source_chats[0]
+[FAIL] source_chats[1]: cannot open the chat (USERNAME_NOT_OCCUPIED)
+       fix: check the spelling and that the signed-in account can open this chat; a numeric id works only for chats in your dialog list; invite links are not supported; if all that is right, run doctor again
+[ok] target_chat (posting rights not checked)
+[ok] llm: anthropic key and model accepted
+
+failed checks: 1
+```
 
 ## Настройка
 
@@ -198,7 +242,8 @@ SVODKA_OPENROUTER_KEY=... go run ./api/cmd/eval run \
 - Собственное письмо GitHub об упавшем workflow, если это разрешено настройками
   уведомлений.
 
-Сначала откройте лог прогона. Мёртвая сессия Telegram выглядит как `no authorized
+Сначала откройте лог прогона (**Actions → Doctor → Run workflow** тоже покажет, какая
+часть настройки сломана). Мёртвая сессия Telegram выглядит как `no authorized
 Telegram session`, `AUTH_KEY_UNREGISTERED`, `AUTH_KEY_DUPLICATED` или
 `SESSION_REVOKED`. Чтобы обновить её, залогиньтесь заново, как в [шаге 3](#шаги):
 откройте Codespace и выполните
