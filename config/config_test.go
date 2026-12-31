@@ -256,6 +256,21 @@ func TestValidateLLMProvider(t *testing.T) {
 	}
 }
 
+// The error names the field but not its value: logs are public (ADR-22).
+func TestValidateLLM_HidesProviderValue(t *testing.T) {
+	const value = "@private_chat"
+	err := (&Config{Settings: Settings{LLMProvider: value}}).validateLLM()
+	if err == nil {
+		t.Fatal("want error, got nil")
+	}
+	if !strings.Contains(err.Error(), "llm_provider") {
+		t.Errorf("error does not name the field: %v", err)
+	}
+	if strings.Contains(err.Error(), value) {
+		t.Errorf("error leaks the value: %v", err)
+	}
+}
+
 func TestSplitChats(t *testing.T) {
 	tests := []struct {
 		name string
