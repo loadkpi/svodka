@@ -67,7 +67,7 @@ logic didn't warrant three levels.)
   `history.go` (windowed GetHistory + normalize to `[]Message`), `send.go` (send + 4096 split).
 - `business/digest` — prompt construction (`prompt.go`), user-text serialization +
   backlinks (`serialize.go`), and the hybrid single-vs-map-reduce `Build`.
-- `business/llm` — `Provider` interface + `claude.go` (Anthropic SDK, prompt caching).
+- `business/llm` — `Provider` interface + `claude.go` (Anthropic SDK, `cache_control`).
 - `config` — `Config = Secrets + Settings`; `Load()` / `LoadSecrets()`.
 - `foundation/logger` — slog wrapper; logs metrics only, never content.
 
@@ -81,8 +81,10 @@ These are load-bearing decisions, each backed by an ADR — read the relevant AD
   nil`). Failures are logged by chat *index*, never by chat ref. Content goes to stdout
   only behind an explicit flag.
 - **Prompt-cache byte-identity (ADR-9/10/15).** The map-phase system prompt
-  (`mapSystem`) must be **byte-identical across all map calls within a run** so
-  `cache_control` pays off. Anything per-message (e.g. backlink URLs, absolute times) lives
+  (`mapSystem`) must be **byte-identical across all map calls within a run**, the
+  precondition for `cache_control`. Caching does **not** fire today (the prompts are below
+  the model's minimum cacheable length, ADR-9; `cache_read`/`cache_write` in the logs would
+  show a change), so this is hygiene and groundwork. Anything per-message (e.g. backlink URLs, absolute times) lives
   in the *user* text, never the system block. `extra_instructions` is appended to
   single/reduce systems only — never to map.
 - **Config dual-source (ADR-3).** Secrets/flags come from env via `ardanlabs/conf`;
@@ -108,8 +110,8 @@ dependencies (interfaces, `io.Reader`) to keep cores testable.
 - **Comments in code/config/.gitignore are in English; the `docs/` are in Russian.**
 - `docs/architecture.md` is the **design source of truth** — every non-trivial decision is
   an ADR (ADR-1 … ADR-23). `docs/plan.md` is the **status source of truth** — milestones
-  M0–M6, M8–M14, M19, M20.1/.2, M21, M23, M25–M28 and M30 are done; M7 and M22 are partial (owner-side
-  checks); M15–M18 and M24 are planned. Update both when you make decisions.
+  M0–M6, M8–M14, M19–M21, M23, M25–M28 and M30 are done; M7, M22 and M24 are partial (owner-side
+  checks; M24.3 is optional and open); M15–M18 are planned. Update both when you make decisions.
 - Working rhythm: for a new milestone, settle the design fork **before writing code** (the
   `adr-scout` read-only agent produces a decision brief; record the choice as an ADR), then
   implement in the main thread, then run `/green`.

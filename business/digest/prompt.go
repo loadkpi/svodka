@@ -7,7 +7,8 @@ import (
 
 // The system prompts are deliberately plain and parameterized only by output
 // language. The map prompt is reused byte-for-byte across every map call so the
-// cached system block (set in claude.go) pays off. Output formatting targets
+// system block marked in claude.go can be cached; today it is below the minimum
+// cacheable length, so nothing is (ADR-9). Output formatting targets
 // Telegram: plain text, simple "- " bullets, no markdown headers/tables/code
 // fences that Telegram would render literally.
 
@@ -49,7 +50,7 @@ func singleSystem(lang, extra string) string {
 // applied here: map summaries are intermediate, so a "be brief" instruction must
 // not over-compress them before reduce sees the material (it shapes single/reduce
 // instead). Keeping mapSystem untouched also preserves its byte-identity across
-// map calls for prompt caching (ADR-10).
+// map calls, kept as groundwork for prompt caching (ADR-10).
 func mapSystem(lang string) string {
 	return fmt.Sprintf(
 		"Summarize one Telegram chat into bullet points. Write everything in language %q (ISO 639-1 code). "+

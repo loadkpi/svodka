@@ -32,6 +32,21 @@ func TestToResult(t *testing.T) {
 		}
 	})
 
+	t.Run("maps cache counters", func(t *testing.T) {
+		resp := completion(t, `{
+			"choices": [{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"hello"}}],
+			"usage": {"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,
+				"prompt_tokens_details":{"cached_tokens":7,"cache_write_tokens":2}}
+		}`)
+		got, err := toResult(resp)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.CacheReadTokens != 7 || got.CacheWriteTokens != 2 {
+			t.Errorf("got %+v, want cache read=7 write=2", got)
+		}
+	})
+
 	t.Run("finish_reason length sets Truncated", func(t *testing.T) {
 		resp := completion(t, `{
 			"choices": [{"index":0,"finish_reason":"length","message":{"role":"assistant","content":"cut off"}}],

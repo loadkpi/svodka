@@ -122,7 +122,7 @@ here. See [`config.example.yml`](config.example.yml) for a documented example.
 | `timezone` | `"UTC"` | IANA timezone for time wording in the digest (the example uses `Europe/Belgrade`). Checked at startup: an unknown name stops the run before it connects to Telegram. |
 | `llm_provider` | `"anthropic"` | LLM backend: `anthropic` (direct API, default) or `openrouter` (one key, hundreds of models via OpenRouter's OpenAI-compatible API; needs `SVODKA_OPENROUTER_KEY`). |
 | `model` | `"claude-sonnet-4-6"` | With `anthropic` — an Anthropic model id (cheaper ↔ better): `claude-haiku-4-5` (cheapest/fastest, fine for most digests) · `claude-sonnet-4-6` (balanced) · `claude-opus-4-8` (highest quality). With `openrouter` — **required**, a `vendor/model` slug from [openrouter.ai/models](https://openrouter.ai/models) (e.g. `openai/gpt-5`). |
-| `max_output_tokens` | `2000` | Output token budget for the summary. |
+| `max_output_tokens` | `2000` | Output token budget for the summary. If the digest is cut off at this limit, a note at its end says so. |
 | `extra_instructions` | `""` | Optional free-text guidance appended to the digest prompt (tone, structure, what to emphasize). Empty = default; Telegram formatting rules still win. |
 | `backlinks` | `true` | Add source links to digest items so you can jump to the original message. Channels/supergroups only. A channel with a public @username gets a public `t.me/<username>/<msg>` link, openable by anyone; without one, a private `t.me/c/<id>/<msg>` link that opens **only for members** of that chat. Set `false` to disable. |
 | `routes` | — (optional) | Fan out several digests in one run: a list of `{source_chats, target_chat}`. See [Multiple digests](#multiple-digests-routes) below. |

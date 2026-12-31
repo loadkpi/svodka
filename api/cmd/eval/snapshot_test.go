@@ -65,3 +65,17 @@ func TestDecodeSnapshotRejectsUnsupportedSchema(t *testing.T) {
 		t.Fatal("want error for schema 2, got nil")
 	}
 }
+
+// TestDecodeSnapshotSetsIndex: snapshots written before ChatMessages.Index
+// existed must still name each chat distinctly.
+func TestDecodeSnapshotSetsIndex(t *testing.T) {
+	s, err := decodeSnapshot([]byte(`{"schema": 1, "chats": [{"Title": "a"}, {"Title": "b"}]}`))
+	if err != nil {
+		t.Fatalf("decodeSnapshot: %v", err)
+	}
+	for i, c := range s.Chats {
+		if c.Index != i {
+			t.Errorf("chat %d: Index got %d, want %d", i, c.Index, i)
+		}
+	}
+}

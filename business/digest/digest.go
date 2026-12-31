@@ -43,29 +43,33 @@ type Options struct {
 }
 
 // Usage aggregates token accounting across every LLM call Build made (one for a
-// small day, N maps + 1 reduce for a large one). Truncated is set if any call
-// stopped at MaxTokens, meaning the digest is likely cut off. LinksRemoved
+// small day, N maps + 1 reduce for a large one). Truncated is set if the final
+// output (single or reduce) stopped at MaxTokens, meaning the digest is cut
+// off; TruncatedChats holds the ChatMessages.Index of every chat whose map
+// summary did, meaning the digest may miss part of that chat. LinksRemoved
 // counts backlinks stripped by the sanitizeLinks guard (M27) — a non-zero
 // value means the model emitted a link that did not match an actual
 // (channel, message) pair from the input.
 type Usage struct {
-	InputTokens  int
-	OutputTokens int
-	Truncated    bool
-	LinksRemoved int
+	InputTokens      int
+	OutputTokens     int
+	CacheReadTokens  int
+	CacheWriteTokens int
+	Truncated        bool
+	TruncatedChats   []int
+	LinksRemoved     int
 }
 
 func (u *Usage) add(r llm.Result) {
 	u.InputTokens += r.InputTokens
 	u.OutputTokens += r.OutputTokens
-	if r.Truncated {
-		u.Truncated = true
-	}
+	u.CacheReadTokens += r.CacheReadTokens
+	u.CacheWriteTokens += r.CacheWriteTokens
 }
 
 // Build produces the final digest text plus token usage. It returns "" (no
 // error) when there is nothing to summarize, so the caller can skip sending an
-// empty message.
+// empty message. On error the Usage still describes the calls that succeeded.
 func Build(ctx context.Context, p llm.Provider, chats []telegram.ChatMessages, opts Options) (string, Usage, error) {
 	chats = nonEmpty(chats)
 	if len(chats) == 0 {
@@ -128,6 +132,7 @@ func single(ctx context.Context, p llm.Provider, userText string, opts Options, 
 	}
 	var u Usage
 	u.add(r)
+	u.Truncated = r.Truncated
 	text, removed := sanitizeLinks(r.Text, valid)
 	u.LinksRemoved = removed
 	return strings.TrimSpace(text), u, nil
@@ -135,13 +140,14 @@ func single(ctx context.Context, p llm.Provider, userText string, opts Options, 
 
 // mapReduce summarizes each chat on its own (map) and then stitches the per-chat
 // summaries into the final digest (reduce). The map system prompt is built once
-// and reused byte-for-byte across every map call so prompt caching can kick in.
+// and reused byte-for-byte across every map call, the precondition for prompt
+// caching (which does not fire at the current prompt sizes, ADR-9).
 func mapReduce(ctx context.Context, p llm.Provider, chats []telegram.ChatMessages, opts Options, loc *time.Location, valid map[string]bool) (string, Usage, error) {
 	sys := mapSystem(opts.OutputLang)
 
 	var u Usage
 	var b strings.Builder
-	for i, c := range chats {
+	for _, c := range chats {
 		r, err := p.Summarize(ctx, llm.Input{
 			System:    sys,
 			User:      serializeChat(c, loc, opts.Backlinks),
@@ -150,9 +156,12 @@ func mapReduce(ctx context.Context, p llm.Provider, chats []telegram.ChatMessage
 		})
 		if err != nil {
 			// Index, not title: error text must not carry chat content (NFR-2).
-			return "", Usage{}, fmt.Errorf("digest map chat %d: %w", i, err)
+			return "", u, fmt.Errorf("digest map chat %d: %w", c.Index, err)
 		}
 		u.add(r)
+		if r.Truncated {
+			u.TruncatedChats = append(u.TruncatedChats, c.Index)
+		}
 		out := strings.TrimSpace(r.Text)
 		if out == "" {
 			continue
@@ -176,9 +185,10 @@ func mapReduce(ctx context.Context, p llm.Provider, chats []telegram.ChatMessage
 		MaxTokens: opts.MaxTokens,
 	})
 	if err != nil {
-		return "", Usage{}, fmt.Errorf("digest reduce: %w", err)
+		return "", u, fmt.Errorf("digest reduce: %w", err)
 	}
 	u.add(r)
+	u.Truncated = r.Truncated
 	text, removed := sanitizeLinks(r.Text, valid)
 	u.LinksRemoved = removed
 	return strings.TrimSpace(text), u, nil

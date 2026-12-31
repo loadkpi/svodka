@@ -33,7 +33,7 @@ type Provider interface {
 }
 
 // Input is a single summarization request. System is stable across calls within
-// a run (it is cached); User carries the per-call content. Model and MaxTokens
+// a run (so that it can be cached); User carries the per-call content. Model and MaxTokens
 // come from config.
 type Input struct {
 	System    string
@@ -45,9 +45,14 @@ type Input struct {
 // Result is one summarization response plus accounting the caller logs (token
 // counts for cost, Truncated so a clipped output is not mistaken for a complete
 // one). It never carries message content beyond Text (NFR-2).
+//
+// The providers count differently: Anthropic's InputTokens exclude the tokens
+// read from or written to the prompt cache, OpenRouter's include them.
 type Result struct {
-	Text         string
-	InputTokens  int
-	OutputTokens int
-	Truncated    bool // output stopped at MaxTokens, so Text is likely incomplete
+	Text             string
+	InputTokens      int
+	OutputTokens     int
+	CacheReadTokens  int
+	CacheWriteTokens int
+	Truncated        bool // output stopped at MaxTokens, so Text is likely incomplete
 }

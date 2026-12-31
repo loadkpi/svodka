@@ -114,6 +114,7 @@ func fetchAll(ctx context.Context, api *tg.Client, r *telegram.Resolver, refs []
 			log.Warn(ctx, "resolve/fetch failed; skipping chat", "chat_index", i, "err", err.Error())
 			continue
 		}
+		cm.Index = i
 		ok++
 		chats = append(chats, cm)
 	}

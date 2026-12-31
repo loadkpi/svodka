@@ -33,6 +33,11 @@ type ChatMessages struct {
 	ChannelID int64
 	Username  string
 	Messages  []Message
+	// Index is the chat's position in the route's source_chats, set by the
+	// caller and used only to name the chat in logs and errors: empty and
+	// failed chats drop out, so a position in a later slice would not match
+	// the config.
+	Index int
 }
 
 // FetchWindow reads p's history back to since and returns the normalized,

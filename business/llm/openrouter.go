@@ -102,10 +102,13 @@ func toResult(resp *openai.ChatCompletion) (Result, error) {
 		// models when max_tokens is sized for text-only output.
 		return Result{}, fmt.Errorf("openrouter returned no text content (finish_reason=%q)", choice.FinishReason)
 	}
+	details := resp.Usage.PromptTokensDetails
 	return Result{
-		Text:         text,
-		InputTokens:  int(resp.Usage.PromptTokens),
-		OutputTokens: int(resp.Usage.CompletionTokens),
-		Truncated:    choice.FinishReason == "length",
+		Text:             text,
+		InputTokens:      int(resp.Usage.PromptTokens),
+		OutputTokens:     int(resp.Usage.CompletionTokens),
+		CacheReadTokens:  int(details.CachedTokens),
+		CacheWriteTokens: int(details.CacheWriteTokens),
+		Truncated:        choice.FinishReason == "length",
 	}, nil
 }

@@ -3,6 +3,7 @@ package digest
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -276,11 +277,12 @@ func TestBuildAggregatesUsageSinglePass(t *testing.T) {
 }
 
 func TestBuildAggregatesUsageMapReduce(t *testing.T) {
-	// 2 map calls + 1 reduce; tokens must sum and Truncated must OR across calls.
+	// 2 map calls + 1 reduce; token and cache counters must sum. Only the final
+	// output is cut here.
 	fp := &fakeProvider{reply: func(in llm.Input) (llm.Result, error) {
-		// Only the reduce step truncates here.
 		truncated := in.System == reduceSystem("en", "")
-		return llm.Result{Text: "bullets", InputTokens: 10, OutputTokens: 4, Truncated: truncated}, nil
+		return llm.Result{Text: "bullets", InputTokens: 10, OutputTokens: 4,
+			CacheReadTokens: 3, CacheWriteTokens: 2, Truncated: truncated}, nil
 	}}
 	opts := Options{OutputLang: "en", Location: time.UTC, ThresholdChars: 1}
 
@@ -291,8 +293,71 @@ func TestBuildAggregatesUsageMapReduce(t *testing.T) {
 	if usage.InputTokens != 30 || usage.OutputTokens != 12 {
 		t.Fatalf("map-reduce usage = %+v, want in=30 out=12 (3 calls)", usage)
 	}
-	if !usage.Truncated {
-		t.Fatalf("Truncated should be true when any call (here reduce) truncates")
+	if usage.CacheReadTokens != 9 || usage.CacheWriteTokens != 6 {
+		t.Fatalf("map-reduce usage = %+v, want cache read=9 write=6 (3 calls)", usage)
+	}
+	if !usage.Truncated || len(usage.TruncatedChats) != 0 {
+		t.Fatalf("usage = %+v, want only the final output truncated", usage)
+	}
+}
+
+// indexedChats mimics what reaches Build after failed chats were dropped by the
+// caller: chat 0 is empty, chat 1 never arrived.
+func indexedChats() []telegram.ChatMessages {
+	chats := smallChats()
+	chats[0].Index, chats[1].Index = 2, 3
+	return append([]telegram.ChatMessages{{Title: "Empty", Index: 0}}, chats...)
+}
+
+func TestBuildTruncatedMaps(t *testing.T) {
+	// Both map summaries are cut, the final output is not.
+	fp := &fakeProvider{reply: func(in llm.Input) (llm.Result, error) {
+		return llm.Result{Text: "bullets", Truncated: in.System == mapSystem("en")}, nil
+	}}
+	opts := Options{OutputLang: "en", Location: time.UTC, ThresholdChars: 1}
+
+	_, usage, err := Build(context.Background(), fp, indexedChats(), opts)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if !slices.Equal(usage.TruncatedChats, []int{2, 3}) {
+		t.Fatalf("TruncatedChats = %v, want [2 3]", usage.TruncatedChats)
+	}
+	if usage.Truncated {
+		t.Fatalf("Truncated is about the final output only")
+	}
+}
+
+func TestBuildErrorKeepsUsage(t *testing.T) {
+	// The first map is cut, then a later call fails.
+	tests := []struct {
+		name     string
+		failOn   int // 1-based call number
+		wantErr  string
+		wantToks int
+	}{
+		{"second map", 2, "digest map chat 3", 10},
+		{"reduce", 3, "digest reduce", 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fp := &fakeProvider{}
+			fp.reply = func(llm.Input) (llm.Result, error) {
+				if len(fp.calls) == tt.failOn {
+					return llm.Result{}, errors.New("boom")
+				}
+				return llm.Result{Text: "bullets", InputTokens: 10, Truncated: len(fp.calls) == 1}, nil
+			}
+			opts := Options{OutputLang: "en", Location: time.UTC, ThresholdChars: 1}
+
+			_, usage, err := Build(context.Background(), fp, indexedChats(), opts)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("err got %v, want it to contain %q", err, tt.wantErr)
+			}
+			if !slices.Equal(usage.TruncatedChats, []int{2}) || usage.InputTokens != tt.wantToks {
+				t.Fatalf("usage got %+v, want chat 2 truncated and in=%d", usage, tt.wantToks)
+			}
+		})
 	}
 }
 
