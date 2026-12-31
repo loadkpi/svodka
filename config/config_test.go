@@ -309,7 +309,7 @@ func TestValidateWindow(t *testing.T) {
 	})
 }
 
-// A mistyped timezone fails validation, naming the value and the expected form.
+// A mistyped timezone fails validation, naming the field and the expected form.
 func TestValidateTimezone(t *testing.T) {
 	newCfg := func(tz string) *Config {
 		c := &Config{Settings: Settings{
@@ -333,9 +333,23 @@ func TestValidateTimezone(t *testing.T) {
 		if err == nil {
 			t.Fatal("got nil, want error")
 		}
-		for _, want := range []string{`"Europe/Belgarde"`, "IANA", `"UTC"`} {
+		for _, want := range []string{"timezone", "IANA", `"UTC"`} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("got %q, want it to contain %q", err, want)
+			}
+		}
+	})
+	// The value may be a chat ref, and errors reach public logs (NFR-2).
+	t.Run("error omits the value", func(t *testing.T) {
+		for _, tz := range []string{"@secret_chat", "https://t.me/secret_chat", "-1001234567890"} {
+			err := newCfg(tz).validate()
+			if err == nil {
+				t.Fatalf("timezone %q: got nil, want error", tz)
+			}
+			for _, leak := range []string{tz, "secret_chat"} {
+				if strings.Contains(err.Error(), leak) {
+					t.Errorf("got %q, want it without %q", err, leak)
+				}
 			}
 		}
 	})
