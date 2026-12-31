@@ -181,6 +181,10 @@ func TestRunTimeouts(t *testing.T) {
 	if err != nil {
 		t.Errorf("got %v, want chats to outlive the login timeout; report:\n%s", err, out)
 	}
+	// A cancelled chat check is dropped silently and fails nothing, so only its
+	// "ok" line shows that it ran to the end.
+	wantLines(t, out, "[ok] source_chats[0]\n", "[ok] source_chats[1]\n",
+		"[ok] target_chat (posting rights not checked)\n")
 
 	tg = &fakeTG{authorized: true, delay: time.Minute}
 	out, _ = runDoctor(t, Deps{Cfg: testConfig(), Telegram: tg, ChatTimeout: 10 * time.Millisecond})
