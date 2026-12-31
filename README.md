@@ -304,8 +304,11 @@ git push
   `report-failure` job (opens an issue when a run fails) and the `concurrency`
   block of the `digest` job.
 - Re-run the acceptance gate after merging (`make build && make vet && make test`)
-  and trigger **Run workflow** with `target_chat: "me"` to confirm the update works
-  before the next scheduled run.
+  and trigger **Run workflow** to confirm the update works before the next scheduled
+  run. To keep the test out of your real chats, first set `target_chat: "me"` in
+  `config.yml` — **in every route** if you use `routes`, because the top-level
+  `target_chat` is ignored then. Commit and push that change before running (the
+  workflow reads `config.yml` from the repo), and restore your targets afterwards.
 - If the histories have diverged badly and you don't have local changes worth
   keeping besides `config.yml`, you can instead cherry-pick specific commits
   (`git log template/main` to see them, then `git cherry-pick <sha>`).

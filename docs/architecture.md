@@ -274,7 +274,7 @@ max_output_tokens: 2000
   (единый источник правды), кэш модулей `actions/setup-go` — дефолтный (on, ключ по
   `go.sum`). Запуск `go run ./api/cmd/svodka`; ненулевой код выхода валит step → job
   красный (уведомления вне scope v1). Версии экшенов проверены до зашивания:
-  `actions/checkout@v6`, `actions/setup-go@v6`. В env job — только 4 секрета
+  `actions/checkout@v7`, `actions/setup-go@v7`. В env job — только 4 секрета
   (`SVODKA_TELEGRAM_API_ID/API_HASH/SESSION`, `SVODKA_ANTHROPIC_KEY`). **`SVODKA_CONFIG`
   — не секрет**, а путь к `config.yml` (default `config.yml`, см. `config.go`): файл
   коммитится в (приватный) инстанс и правится в web-UI (FR-19), workflow читает его с
