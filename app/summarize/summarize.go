@@ -49,9 +49,9 @@ type Deps struct {
 func Run(ctx context.Context, api *tg.Client, d Deps) error {
 	start := time.Now()
 
-	loc, err := time.LoadLocation(d.Cfg.Timezone)
+	loc, err := d.Cfg.Location()
 	if err != nil {
-		return fmt.Errorf("invalid timezone %q: %w", d.Cfg.Timezone, err)
+		return err
 	}
 	since := windowStart(start, d.Cfg.WindowHours)
 	resolver := telegram.NewResolver(api)

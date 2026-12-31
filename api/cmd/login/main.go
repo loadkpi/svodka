@@ -50,10 +50,7 @@ func run(ctx context.Context, log *logger.Logger) error {
 		return err
 	}
 
-	// Empty Telegram.Session => telegram.New starts with empty storage, so the
-	// auth flow below performs a fresh sign-in.
-	cfg := &config.Config{Secrets: secrets}
-	client, err := telegram.New(ctx, cfg)
+	client, err := telegram.New(ctx, loginConfig(secrets))
 	if err != nil {
 		return fmt.Errorf("telegram client: %w", err)
 	}
@@ -80,6 +77,15 @@ func run(ctx context.Context, log *logger.Logger) error {
 		}
 		return storeSession(ctx, log, b64)
 	})
+}
+
+// loginConfig drops any session found in the environment: login exists to
+// replace it, and a dead one (still exported in the shell or the Codespace)
+// would otherwise break the sign-in. With an empty session telegram.New starts
+// with empty storage, so the auth flow performs a fresh sign-in.
+func loginConfig(secrets config.Secrets) *config.Config {
+	secrets.Telegram.Session = ""
+	return &config.Config{Secrets: secrets}
 }
 
 // secretSetter stores value under the named GitHub secret. ghSecretSet is the

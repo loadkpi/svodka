@@ -48,6 +48,8 @@ svodka заходит в Telegram **под вами** (юзербот на MTPro
      **Settings → Secrets and variables → Actions** как `SVODKA_TELEGRAM_SESSION`
      вручную и очистите терминал.
 
+   Логин всегда выполняет новый вход и игнорирует уже заданный `SVODKA_TELEGRAM_SESSION`.
+
    Команда логина никогда не логирует телефон, код или пароль и печатает сессию только
    в запасном (ручном) сценарии.
 4. **Добавьте ключ Anthropic** как секрет Actions `SVODKA_ANTHROPIC_KEY`
@@ -71,9 +73,9 @@ svodka заходит в Telegram **под вами** (юзербот на MTPro
 |---|---|---|
 | `source_chats` | — (обязательно) | Чаты для чтения: `@username`, ссылка `t.me/<name>` или числовой id для приватных чатов без юзернейма. |
 | `target_chat` | `"me"` | Куда публиковать. `"me"` = ваши Saved Messages (безопасный предпросмотр); `"@group"` = группа/канал (боевой режим). |
-| `window_hours` | `24` | На сколько часов назад читать. |
+| `window_hours` | `24` | На сколько часов назад читать. `0` в файле означает значение по умолчанию, `--window-hours 0` — ошибка. |
 | `output_lang` | `"ru"` | Язык дайджеста (ISO 639-1, напр. `ru`, `en`). |
-| `timezone` | `"UTC"` | IANA-таймзона для времени в дайджесте (в примере — `Europe/Belgrade`). |
+| `timezone` | `"UTC"` | IANA-таймзона для времени в дайджесте (в примере — `Europe/Belgrade`). Проверяется при старте: неизвестное имя останавливает запуск до подключения к Telegram. |
 | `llm_provider` | `"anthropic"` | LLM-бэкенд: `anthropic` (прямой API, дефолт) или `openrouter` (один ключ — сотни моделей через OpenAI-совместимый API OpenRouter; нужен секрет `SVODKA_OPENROUTER_KEY`). |
 | `model` | `"claude-sonnet-4-6"` | При `anthropic` — id модели Anthropic (дешевле ↔ лучше): `claude-haiku-4-5` (дешевле/быстрее, ок для большинства сводок) · `claude-sonnet-4-6` (баланс) · `claude-opus-4-8` (макс. качество). При `openrouter` — **обязателен**, slug `vendor/model` из [openrouter.ai/models](https://openrouter.ai/models) (напр. `openai/gpt-5`). |
 | `max_output_tokens` | `2000` | Бюджет токенов на вывод саммари. |

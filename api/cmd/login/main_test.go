@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"svodka/config"
 )
 
 const fakeSession = "QkFTRTY0LVNFU1NJT04tU0VDUkVU" // base64-looking sentinel
@@ -74,5 +76,23 @@ func TestPersistSessionNoGh(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "FULL ACCESS") {
 		t.Errorf("warning not printed to stderr: %q", stderr.String())
+	}
+}
+
+// TestLoginConfigDropsSession: a session already present in the environment must
+// not reach the client, while the app credentials must.
+func TestLoginConfigDropsSession(t *testing.T) {
+	var secrets config.Secrets
+	secrets.Telegram.APIID = 12345
+	secrets.Telegram.APIHash = "hash"
+	secrets.Telegram.Session = fakeSession
+
+	cfg := loginConfig(secrets)
+
+	if cfg.Telegram.Session != "" {
+		t.Errorf("got session %q, want empty", cfg.Telegram.Session)
+	}
+	if cfg.Telegram.APIID != 12345 || cfg.Telegram.APIHash != "hash" {
+		t.Errorf("got api_id %d api_hash %q, want the values from secrets", cfg.Telegram.APIID, cfg.Telegram.APIHash)
 	}
 }
